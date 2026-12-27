@@ -13,4 +13,4 @@ First release.
   `dry_run`
 - 11 DNS blocklists, all off by default
 - `aimilter check`, `scan` and `calibrate`
-- RPM and DEB packages
+- RPM and DEB packages for x86_64 and arm64

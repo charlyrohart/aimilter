@@ -53,8 +53,8 @@ port 1234. `lms ls` shows the name of the model:
 
 ## 2. Install the package
 
-The packages need glibc 2.38 or later: Fedora 39, RHEL 10, Debian 13, Ubuntu 24.04
-or newer. For older systems, [build the program](../README.md#build) there.
+There are packages for x86_64 (`amd64`) and arm64 (`aarch64`). They need glibc 2.38 or
+later: Fedora 39, RHEL 10, Debian 13, Ubuntu 24.04 or newer. For older systems, [build the program](../README.md#build) there.
 
     sudo dnf install ./aimilter-*.rpm      # Fedora, RHEL and similar
     sudo apt install ./aimilter_*.deb      # Debian, Ubuntu
