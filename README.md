@@ -143,7 +143,7 @@ only does so once you put the `#` back.
 | `/etc/aimilter/aimilter.conf` | Settings: model, actions, log |
 | `/etc/aimilter/scores/` | Points for each finding, one file for each kind |
 | `/etc/aimilter/blocklists/` | DNS blocklists, one file each, all off by default |
-| `/var/log/aimilter.log` | One line per message, rotated weekly |
+| `/var/log/aimilter/aimilter.log` | One line per message, rotated weekly |
 
 ## Documentation
 
@@ -167,8 +167,9 @@ The program is then `target/release/aimilter`. It runs on systems with the same 
 a newer glibc, so build on the oldest system you want to support.
 
 The packages also set up the user `aimilter`, the service and log rotation. Without
-them, create the user, copy the content of `etc/` to `/etc/aimilter/`, and let a
-service of your own start `aimilter run` as root. It continues as that user.
+them, create the user and its folder `/var/log/aimilter/`, copy the content of
+`etc/` to `/etc/aimilter/`, and let a service of your own start `aimilter run` as
+root. It continues as that user.
 
 `cargo test` runs the unit tests.
 

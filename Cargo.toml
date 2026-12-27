@@ -43,9 +43,11 @@ suggests = "postfix | sendmail-bin"
 extended-description = """\
 Checks incoming mail with SPF, DKIM, DMARC, link and attachment checks and a \
 decision model running on your own hardware. Works with Postfix and Sendmail."""
+# aimilter.conf may hold a key. Root reads it before the service continues as the
+# user aimilter.
 assets = [
     ["target/release/aimilter", "usr/bin/", "755"],
-    ["etc/aimilter.conf", "etc/aimilter/", "644"],
+    ["etc/aimilter.conf", "etc/aimilter/", "640"],
     ["etc/blocklists/*.conf", "etc/aimilter/blocklists/", "644"],
     ["etc/scores/*.conf", "etc/aimilter/scores/", "644"],
     ["pkg/aimilter.logrotate", "etc/logrotate.d/aimilter", "644"],
@@ -82,9 +84,9 @@ summary = "Antispam milter for Postfix and Sendmail using local decision models"
 assets = [
     { source = "target/release/aimilter", dest = "/usr/bin/aimilter", mode = "755" },
     { source = "pkg/aimilter.service", dest = "/usr/lib/systemd/system/aimilter.service", mode = "644" },
-    { source = "etc/aimilter.conf", dest = "/etc/aimilter/aimilter.conf", mode = "640", group = "aimilter", config = "noreplace" },
-    { source = "etc/blocklists/*.conf", dest = "/etc/aimilter/blocklists/", mode = "640", group = "aimilter", config = "noreplace" },
-    { source = "etc/scores/*.conf", dest = "/etc/aimilter/scores/", mode = "640", group = "aimilter", config = "noreplace" },
+    { source = "etc/aimilter.conf", dest = "/etc/aimilter/aimilter.conf", mode = "640", config = "noreplace" },
+    { source = "etc/blocklists/*.conf", dest = "/etc/aimilter/blocklists/", mode = "644", config = "noreplace" },
+    { source = "etc/scores/*.conf", dest = "/etc/aimilter/scores/", mode = "644", config = "noreplace" },
     { source = "pkg/aimilter.logrotate", dest = "/etc/logrotate.d/aimilter", mode = "644", config = "noreplace" },
     { source = "README.md", dest = "/usr/share/doc/aimilter/README.md", mode = "644", doc = true },
     { source = "docs/*.md", dest = "/usr/share/doc/aimilter/docs/", mode = "644", doc = true },

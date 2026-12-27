@@ -295,7 +295,7 @@ sudo systemctl restart aimilter</code></pre></div>
           <div class="box"><p>4. Connect Postfix, in main.cf</p><pre tabindex="0"><code>smtpd_milters = inet:127.0.0.1:8896
 milter_default_action = accept</code></pre></div>
           <div class="box"><p>Or Sendmail, in sendmail.mc</p><pre tabindex="0"><code>INPUT_MAIL_FILTER(`aimilter', `S=inet:8896@127.0.0.1, T=R:60s;E:5m')dnl</code></pre></div>
-          <div class="box"><p>5. Watch it work</p><pre tabindex="0"><code>sudo tail -f /var/log/aimilter.log</code></pre></div>
+          <div class="box"><p>5. Watch it work</p><pre tabindex="0"><code>sudo tail -f /var/log/aimilter/aimilter.log</code></pre></div>
         </div>
       </div>
     </div>

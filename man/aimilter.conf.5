@@ -34,17 +34,17 @@ Default: the servers in
 .TP
 .B log_file
 Log file of the service.
-It must belong to the user
+The file and its directory must belong to the user
 .BR aimilter .
 Without this setting, or if the file cannot be written, the log goes to the systemd
 journal.
 The packages set it to
-.IR /var/log/aimilter.log .
+.IR /var/log/aimilter/aimilter.log .
 .IP
 The file is rotated by
 .IR /etc/logrotate.d/aimilter .
 The service may write in
-.I /var/log
+.I /var/log/aimilter
 only; for another directory, add it to
 .B ReadWritePaths
 with

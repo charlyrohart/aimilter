@@ -119,7 +119,7 @@ may need a local policy.
 
 Send yourself a message from outside and look at the log:
 
-    sudo tail -f /var/log/aimilter.log
+    sudo tail -f /var/log/aimilter/aimilter.log
 
 There is one line per message:
 

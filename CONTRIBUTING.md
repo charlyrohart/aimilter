@@ -6,7 +6,7 @@
 
 - the version, from `aimilter --version`, and your mail server and system
 - the output of `sudo aimilter check`
-- the line about the message in `/var/log/aimilter.log`, or the output of
+- the line about the message in `/var/log/aimilter/aimilter.log`, or the output of
   `aimilter scan`
 
 Issues are public. Remove names, addresses and anything else that is private, and

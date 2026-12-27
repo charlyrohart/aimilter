@@ -3,7 +3,7 @@
 Start with these two commands:
 
     sudo aimilter check
-    sudo tail -n 50 /var/log/aimilter.log
+    sudo tail -n 50 /var/log/aimilter/aimilter.log
 
 If the log says nothing about a failed start, look at `journalctl -u aimilter`.
 Mistakes in the configuration are only reported there, because the place of the
@@ -24,11 +24,11 @@ the answer of the model, and mail that was not checked.
 
 ## The log file stays empty
 
-- `journalctl -u aimilter` says `cannot write ...`: the file must belong to the
-  user `aimilter`: `sudo chown aimilter: /var/log/aimilter.log`. If you delete the
-  file, the service creates a new one when it starts.
-- You set `log_file` to another directory than `/var/log`: the service may not
-  write there. Run `sudo systemctl edit aimilter` and add:
+- `journalctl -u aimilter` says `cannot write ...`: the folder and the file must
+  belong to the user `aimilter`: `sudo chown -R aimilter: /var/log/aimilter`. If
+  you delete the file, the service creates a new one.
+- You set `log_file` to another directory than `/var/log/aimilter`: the service
+  may not write there. Run `sudo systemctl edit aimilter` and add:
 
       [Service]
       ReadWritePaths=/the/directory
