@@ -1,6 +1,7 @@
 <p align="center"><img src="docs/logo.svg" width="112" alt=""></p>
 <h1 align="center">aimilter</h1>
-<p align="center"><strong>Antispam for Postfix and Sendmail, with a model you run yourself</strong></p>
+<p align="center"><strong>Spam filtering that understands the message</strong><br>
+  AI classification for Postfix and Sendmail, on your own hardware</p>
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2457a6" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/works%20with-Postfix%20%7C%20Sendmail-2457a6" alt="Works with Postfix and Sendmail">
@@ -15,14 +16,25 @@
   <a href="CHANGELOG.md">Changes</a>
 </p>
 
-aimilter plugs into your mail server and checks each message while it arrives. It
-looks at who sent it, where its links lead and what is attached. Then it asks a
-small decision model on your own hardware what kind of mail it is: legitimate, a
-newsletter, spam, phishing or a scam.
+**AI classification is a game changer for spam filtering.** Classic filters look
+for known words and patterns, so spammers change the words. Today's phishing is well
+written and different every time. aimilter reads the message and asks the question
+you would ask: is this a real delivery notice, or somebody pretending to be one?
 
-Each finding is worth some points, and the total decides what happens. You can
-see why a message was refused, and change what each finding counts. It needs no
-other spam filter and no cloud service.
+It plugs into Postfix or Sendmail and puts the message to a *decision model*, a
+small AI model made to classify instead of chat. The answer is a probability for
+each kind of mail: legitimate, newsletter, spam, phishing or scam.
+
+- **It judges meaning, not words.** An old trick in new words needs no new rule.
+- **It is ready from the first message.** There is no filter to train before it is
+  useful.
+- **It answers in numbers.** The model cannot write, click or run anything,
+  whatever a message tells it to do. You set the limits that turn numbers into
+  actions.
+- **It stays with you.** The model runs on your own hardware. No cloud service
+  reads your mail.
+- **It does not decide alone.** SPF, DKIM, DMARC, link and attachment checks count
+  too, and the log shows the points for every finding.
 
 > **It is new.** So far it has been tested with real Postfix and Sendmail servers,
 > but only with simulated mail and a simulated model. Try it with `dry_run = true`
@@ -68,12 +80,25 @@ No mail is put aside where nobody sees it.
 
 - Postfix or Sendmail on Fedora, RHEL 10, Debian 13, Ubuntu 24.04 or later. For
   older systems, [build the program](#build) there.
-- A decision model. `nemotron-3.5-decision:8b` needs a GPU with about 9 GB of free
-  memory, in the same or another computer.
+- A decision model on a GPU, in the same or another computer. See below.
+
+## Recommended model
+
+**[`nemotron-3.5-decision:8b`](https://ollama.com/library/nemotron-3.5-decision)** by NVIDIA. It
+is the default in the configuration and needs the least memory.
+
+| Model | GPU memory | Ollama | License |
+|---|---|---|---|
+| **`nemotron-3.5-decision:8b`** (recommended) | about 9 GB | 0.35 or later | OpenMDW 1.1 |
+| [`clef-flash:9b`](https://ollama.com/library/clef-flash) by Cloudflare | about 12 GB | 0.35.1 or later | Apache 2.0 |
+
+It must be a decision model: ordinary chat models do not work. The two have not
+been compared on real mail yet. To use another one, set `name` in the
+configuration and [calibrate again](docs/tuning.md#changing-the-model).
 
 ## Quick start
 
-Get the model, here with [Ollama](https://ollama.com):
+Get the recommended model, here with [Ollama](https://ollama.com):
 
     ollama pull nemotron-3.5-decision:8b
 

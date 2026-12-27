@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>aimilter: antispam for Postfix and Sendmail with a local model</title>
-<meta name="description" content="Open source antispam milter for Postfix and Sendmail. Checks senders, links and attachments, and asks a decision model running on your own hardware. No cloud service.">
+<title>aimilter: AI spam filtering for Postfix and Sendmail, on your own hardware</title>
+<meta name="description" content="Open source AI spam filter for Postfix and Sendmail. A decision model on your own hardware tells spam, phishing and scams from real mail. No cloud service.">
 <meta name="color-scheme" content="light dark">
 <meta property="og:title" content="aimilter">
-<meta property="og:description" content="Antispam for Postfix and Sendmail, with a model you run yourself.">
+<meta property="og:description" content="Spam filtering that understands the message. AI classification for Postfix and Sendmail, on your own hardware.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://charlyrohart.github.io/aimilter/">
 <link rel="canonical" href="https://charlyrohart.github.io/aimilter/">
@@ -136,6 +136,7 @@ footer span { margin-right: auto; }
   <div class="wrap">
     <a class="brand" href="#top"><img src="logo.svg" alt="">aimilter</a>
     <nav aria-label="Main">
+      <a href="#model">Model</a>
       <a href="#install">Install</a>
       <a href="#documentation">Documentation</a>
       <a href="https://github.com/charlyrohart/aimilter">GitHub</a>
@@ -146,8 +147,8 @@ footer span { margin-right: auto; }
 <main id="top">
   <div class="wrap hero">
     <div>
-      <h1>Antispam for your mail server, with a model you run yourself</h1>
-      <p class="lead">aimilter plugs into Postfix or Sendmail. It checks who sent a message, where its links lead and what is attached. Then it asks a small decision model on your own hardware what kind of mail it is.</p>
+      <h1>Spam filtering that understands the message</h1>
+      <p class="lead">Spammers change their words. What they want stays the same. aimilter brings AI classification to Postfix and Sendmail: a small decision model on your own hardware reads the message and tells spam, phishing and scams from real mail.</p>
       <div class="actions">
         <a class="button main" href="https://github.com/charlyrohart/aimilter/releases/latest">Download RPM or DEB</a>
         <a class="button" href="https://github.com/charlyrohart/aimilter/blob/main/docs/installation.md">Installation guide</a>
@@ -182,6 +183,21 @@ footer span { margin-right: auto; }
       </div>
     </figure>
   </div>
+
+  <section id="why">
+    <div class="wrap">
+      <h2>Why AI is a game changer for spam</h2>
+      <p class="intro">Classic filters look for known words and patterns. Today's phishing is well written and different every time. A decision model asks what you would ask: is this a real delivery notice, or somebody pretending to be one?</p>
+      <div class="facts">
+        <div><h3>Meaning, not words</h3><p>An old trick in new words needs no new rule. The model judges what the message says.</p></div>
+        <div><h3>Ready from the first message</h3><p>There is no filter to train before it is useful. You can still adjust the limits to your mail.</p></div>
+        <div><h3>Numbers, not chat</h3><p>The model only returns probabilities. It cannot write, click or run anything, whatever a message tells it to do.</p></div>
+        <div><h3>On your hardware</h3><p>The model runs on a GPU of yours. No cloud service reads your mail.</p></div>
+        <div><h3>Never alone</h3><p>SPF, DKIM, DMARC, link and attachment checks count too. With the default points, the kind of mail alone cannot reject a message.</p></div>
+        <div><h3>No black box</h3><p>The log shows the points for every finding, so you can see why a message was marked or refused.</p></div>
+      </div>
+    </div>
+  </section>
 
   <section>
     <div class="wrap">
@@ -243,13 +259,29 @@ reject = 12.0</code></pre>
     </div>
   </section>
 
+  <section id="model">
+    <div class="wrap">
+      <h2>Recommended model: nemotron-3.5-decision:8b</h2>
+      <p class="intro">NVIDIA's open decision model is the default in the configuration and needs the least memory. The two models below have not been compared on real mail yet.</p>
+      <div class="table">
+        <table class="out">
+          <thead><tr><th scope="col">Model</th><th scope="col">GPU memory</th><th scope="col">Runs with</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="https://ollama.com/library/nemotron-3.5-decision">nemotron-3.5-decision:8b</a></th><td>About 9 GB. Recommended.</td><td>Ollama 0.35 or later</td></tr>
+            <tr><th scope="row"><a href="https://ollama.com/library/clef-flash">clef-flash:9b</a></th><td>About 12 GB. An alternative by Cloudflare.</td><td>Ollama 0.35.1 or later</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section id="install">
     <div class="wrap">
       <h2>Install</h2>
-      <p class="intro">For Fedora, RHEL 10, Debian 13, Ubuntu 24.04 and later, on x86_64. The model needs a GPU with about 9 GB of free memory, in the same or another computer.</p>
+      <p class="intro">For Fedora, RHEL 10, Debian 13, Ubuntu 24.04 and later, on x86_64. The <a href="#model">recommended model</a> needs a GPU with about 9 GB of free memory, in the same or another computer.</p>
       <div class="two">
         <div>
-          <div class="box"><p>1. Get the model, with Ollama 0.35 or later</p><pre tabindex="0"><code>ollama pull nemotron-3.5-decision:8b</code></pre></div>
+          <div class="box"><p>1. Get the recommended model, with Ollama 0.35 or later</p><pre tabindex="0"><code>ollama pull nemotron-3.5-decision:8b</code></pre></div>
           <div class="box"><p>2. Install the downloaded package</p><pre tabindex="0"><code># Fedora, RHEL
 sudo dnf install ./aimilter-*.rpm
 # Debian, Ubuntu

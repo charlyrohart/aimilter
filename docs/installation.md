@@ -2,12 +2,13 @@
 
 ## 1. Prepare the model
 
-You need a server that offers `/v1/systemone`, and a decision model. The easiest is
-[Ollama](https://ollama.com) 0.35 or later:
+You need a server that offers `/v1/systemone`, and a decision model. We recommend
+[`nemotron-3.5-decision:8b`](https://ollama.com/library/nemotron-3.5-decision), the default in
+the configuration. The easiest server is [Ollama](https://ollama.com) 0.35 or later:
 
     ollama pull nemotron-3.5-decision:8b
 
-`clef-flash:9b` is an alternative and needs Ollama 0.35.1. Both need a GPU with enough memory, about 9
+[`clef-flash:9b`](https://ollama.com/library/clef-flash) is an alternative and needs Ollama 0.35.1. Both need a GPU with enough memory, about 9
 and 12 GB. vLLM and SGLang also work if they support the model; see its model
 card. So does [LM Studio](https://lmstudio.ai/docs/developer/jev-compat/systemone),
 usually on port 1234.
