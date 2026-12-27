@@ -134,10 +134,11 @@ async fn main_inner(cli: Cli) -> Result<()> {
             if used == full {
                 println!("model: ok, the longest text took {} ms", started.elapsed().as_millis());
             } else {
-                println!(
-                    "model: TOO LITTLE ROOM, it refuses a text of {} bytes and got {}. Give the model a longer context, or lower max_text",
-                    full.get(), used.get()
-                );
+                println!("model: TOO LITTLE ROOM, it refuses a text of {} bytes and got {}", full.get(), used.get());
+                if let Some(reason) = engine.llm().refusal(&long_text(full.get())).await {
+                    println!("  {reason}");
+                }
+                println!("  Load the model with a longer context or a larger batch size, or lower max_text");
             }
             Ok(())
         }

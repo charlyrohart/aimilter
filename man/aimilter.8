@@ -206,7 +206,7 @@ Use it in Postfix
 .PP
 .RS 4
 .EX
-smtpd_milters = inet:127.0.0.1:8891
+smtpd_milters = inet:127.0.0.1:8896
 milter_default_action = accept
 .EE
 .RE
@@ -216,7 +216,7 @@ Use it in Sendmail
 .PP
 .RS 4
 .EX
-INPUT_MAIL_FILTER(\(gaaimilter\(aq, \(gaS=inet:8891@127.0.0.1, T=R:60s;E:5m\(aq)dnl
+INPUT_MAIL_FILTER(\(gaaimilter\(aq, \(gaS=inet:8896@127.0.0.1, T=R:60s;E:5m\(aq)dnl
 .EE
 .RE
 .SH SEE ALSO

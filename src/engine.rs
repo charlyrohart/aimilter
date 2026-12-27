@@ -300,8 +300,8 @@ mod tests {
     #[test]
     fn highest_reached_threshold_wins() {
         let actions = Actions::default();
-        assert_eq!(choose(&actions, 3.9), Action::Accept);
-        assert_eq!(choose(&actions, 4.0), Action::MarkAsSpam);
+        assert_eq!(choose(&actions, 7.9), Action::Accept);
+        assert_eq!(choose(&actions, 8.0), Action::MarkAsSpam);
         assert_eq!(choose(&actions, 11.9), Action::MarkAsSpam);
         assert_eq!(choose(&actions, 99.0), Action::Reject);
         let none = Actions { mark_as_spam: None, greylist: None, tempfail: None, reject: None, discard: None };

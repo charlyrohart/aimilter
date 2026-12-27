@@ -10,8 +10,7 @@ the configuration. The easiest server is [Ollama](https://ollama.com) 0.35 or la
 
 [`clef-flash:9b`](https://ollama.com/library/clef-flash) is an alternative and needs Ollama 0.35.1. Both need a GPU with enough memory, about 9
 and 12 GB. vLLM and SGLang also work if they support the model; see its model
-card. So does [LM Studio](https://lmstudio.ai/docs/developer/jev-compat/systemone),
-usually on port 1234.
+card. For LM Studio, see [below](#lm-studio).
 
 A long message needs more than 4096 tokens, which is all that Ollama allows by
 default on a GPU with less than 24 GB. In that case add this in the next step:
@@ -27,6 +26,30 @@ network. On that machine, run `sudo systemctl edit ollama` and add:
 Ollama has no login, and the text of your mail is sent to it. Use a private
 network, and let the firewall accept only the mail server. For a connection over
 other networks, put a proxy with HTTPS and a key in front of it and set `api_key`.
+
+### LM Studio
+
+[LM Studio](https://lmstudio.ai/docs/developer/jev-compat/systemone) usually listens on
+port 1234. `lms ls` shows the name of the model:
+
+    [model]
+    url = "http://192.0.2.20:1234"
+    name = "turintech/clef-artemis"
+
+- **Load the model yourself.** If LM Studio loads it at the first message, it
+  [unloads it](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict) after an
+  hour without mail, and the next message may time out.
+- **Long messages** must fit into the batch size of the model, not only into its
+  context. [Load it](https://lmstudio.ai/docs/developer/rest/load) with enough of both:
+
+      curl http://localhost:1234/api/v1/models/load -H "Content-Type: application/json" \
+        -d '{"model": "turintech/clef-artemis", "context_length": 16384, "eval_batch_size": 8192}'
+
+  If `aimilter check` still reports `TOO LITTLE ROOM`, set `max_text = 8000`.
+- **Speed:** if it answers one question after the other, set `max_concurrent = 1`. If
+  the longest text takes more than about 5 seconds in `aimilter check`, set
+  `timeout = "30s"`.
+- **Login:** if you turned on authentication, set `api_key` to the token.
 
 ## 2. Install the package
 
@@ -52,17 +75,18 @@ idea until you have seen it work with your mail. Then check and start:
 
 ## 4. Connect the mail server
 
-aimilter listens on port 8891 of the local machine. OpenDKIM is often set to the
-same port. If you use it, change one of the two.
+aimilter listens on port 8896 of the local machine. OpenDKIM, OpenDMARC and other
+common milters use different ports, so they can run next to it.
 
 ### Postfix
 
 In `/etc/postfix/main.cf`:
 
-    smtpd_milters = inet:127.0.0.1:8891
+    smtpd_milters = inet:127.0.0.1:8896
     milter_default_action = accept
 
-If you already have milters, add aimilter to the list, separated by a comma.
+If you already have milters, such as OpenDKIM to sign your outgoing mail, add
+aimilter to the list, separated by a comma.
 
 With `accept`, mail is delivered unchecked while aimilter is not running. The
 default, `tempfail`, makes senders try again later. Then:
@@ -73,7 +97,7 @@ default, `tempfail`, makes senders try again later. Then:
 
 In `/etc/mail/sendmail.mc`, before the `MAILER` lines:
 
-    INPUT_MAIL_FILTER(`aimilter', `S=inet:8891@127.0.0.1, T=R:60s;E:5m')dnl
+    INPUT_MAIL_FILTER(`aimilter', `S=inet:8896@127.0.0.1, T=R:60s;E:5m')dnl
 
 Without an `F=` flag, mail is delivered unchecked while aimilter is not running.
 Add `F=T` to make senders try again later. Then:
@@ -117,9 +141,9 @@ With the default settings:
 
 | Score | What happens |
 |---|---|
-| below 4 | Delivered |
-| 4 to 8 | Delivered with the header `X-Spam-Flag: YES` |
-| 8 to 12 | An unknown sender is asked to try again later. The retry is delivered with the header. |
+| below 8 | Delivered |
+| 8 to 10 | Delivered with the header `X-Spam-Flag: YES` |
+| 10 to 12 | An unknown sender is asked to try again later. The retry is delivered with the header. |
 | from 12 | Refused; the sender is told by their own mail server |
 
 No mail is put aside where nobody sees it. aimilter does not store messages: while

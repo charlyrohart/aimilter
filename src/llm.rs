@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 
 use crate::config::Model;
@@ -132,6 +132,12 @@ impl Llm {
         result
     }
 
+    /// Why the server does not take a text, if it refuses it.
+    pub async fn refusal(&self, text: &str) -> Option<String> {
+        let answer = tokio::time::timeout(self.config.timeout, self.request(text)).await.ok()?;
+        answer.err().map(|error| error.to_string())
+    }
+
     fn check_pause(&self) -> Result<()> {
         let paused = self.health.lock().unwrap().paused_until.is_some_and(|until| Instant::now() < until);
         ensure!(!paused, "paused after repeated failures");
@@ -172,7 +178,7 @@ impl Llm {
         let response = request.send().await.context("request failed")?;
         let status = response.status();
         if !status.is_success() {
-            let reason: String = response.text().await.unwrap_or_default().chars().take(200).collect();
+            let reason = reason(&response.text().await.unwrap_or_default());
             let lower = reason.to_lowercase();
             // Most servers answer 400 to a text that is too long, some 500.
             let too_long = ["too long", "too large", "context"].iter().any(|words| lower.contains(words));
@@ -182,6 +188,13 @@ impl Llm {
         let response: Response = response.json().await.context("unexpected answer")?;
         response.opinion()
     }
+}
+
+/// The message in an error answer. Servers put it in different places.
+fn reason(body: &str) -> String {
+    let json: Value = serde_json::from_str(body).unwrap_or_default();
+    let message = ["/error/message", "/error", "/message"].iter().find_map(|place| json.pointer(place)?.as_str());
+    message.unwrap_or(body).trim().chars().take(200).collect()
 }
 
 impl Response {
@@ -218,6 +231,20 @@ mod tests {
             r#"{{"model":"m","answers":{{"category":{{"type":"choice","choice":"spam","probabilities":{probabilities},"confidence":0.5}},"manipulation":{{"type":"noul","noul":{noul}}}}},"usage":{{"input_tokens":1,"output_tokens":2}}}}"#
         );
         serde_json::from_str::<Response>(&text)?.opinion()
+    }
+
+    #[test]
+    fn reasons_are_found() {
+        for body in [
+            r#"{"error":{"message":"too large","code":"400"}}"#,
+            r#"{"error":"too large"}"#,
+            r#"{"object":"error","message":"too large"}"#,
+            "too large\n",
+        ] {
+            assert_eq!(reason(body), "too large");
+        }
+        assert_eq!(reason(r#"{"detail":[]}"#), r#"{"detail":[]}"#);
+        assert_eq!(reason(&"é".repeat(500)).chars().count(), 200);
     }
 
     #[test]

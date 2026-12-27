@@ -120,7 +120,7 @@ Without it, Ollama unloads an idle model, and the next message may time out.
 Bytes of message text shown to the model, from 500 to 28000.
 Up to a quarter is used for text that is not displayed to the reader.
 Of longer texts the beginning and the end are used.
-If the model refuses a text because its context is too small, it gets a shorter one.
+If the model refuses a text because its context or batch size is too small, it gets a shorter one.
 .SH SECTION [actions]
 Score from which each action applies.
 If several apply, the one with the highest threshold is taken.
@@ -130,10 +130,10 @@ always report a problem.
 Without this section, the values in parentheses are used; with it, only those
 you list.
 .TP
-.BR mark_as_spam " (4.0)"
+.BR mark_as_spam " (8.0)"
 Deliver the message with the header X\-Spam\-Flag: YES.
 .TP
-.BR greylist " (8.0)"
+.BR greylist " (10.0)"
 Ask the sending server to try again later if the sender is not known yet.
 A retry is accepted after 5 minutes.
 Mail servers do so by themselves; many spam programs do not.
@@ -245,7 +245,7 @@ An attachment is a web page or SVG image.
 .SS model.conf
 These points are multiplied by the probability the model returns.
 .TP
-.BR spam " (8.0)"
+.BR spam " (10.0)"
 The model considers it spam.
 .TP
 .BR phishing " (10.0)"
@@ -304,7 +304,7 @@ A small configuration:
 .RS 4
 .EX
 [milter]
-listen = ["inet:127.0.0.1:8891"]
+listen = ["inet:127.0.0.1:8896"]
 
 [model]
 url = "http://192.0.2.20:11434"
@@ -312,7 +312,7 @@ name = "nemotron\-3.5\-decision:8b"
 keep_alive = "24h"
 
 [actions]
-mark_as_spam = 4.0
+mark_as_spam = 8.0
 reject = 15.0
 .EE
 .RE

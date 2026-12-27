@@ -38,8 +38,8 @@ Invisible characters are removed, and long texts are shortened in the middle.
 A decision model returns only numbers. It cannot be talked into doing anything
 else, but the sender controls the text and can try to look harmless. For that
 reason a favourable answer takes off few points, and none if there is strong
-evidence. With the default points, the kind of mail alone can delay and mark a
-message but not reject it.
+evidence. With the default settings, the kind of mail alone can mark a message but
+not reject it.
 
 ## Findings
 
@@ -101,7 +101,7 @@ These points are multiplied by the probability the model returns.
 
 | Setting | Points | Meaning |
 |---|---|---|
-| `spam` | 8.0 | The model considers it spam. |
+| `spam` | 10.0 | The model considers it spam. |
 | `phishing` | 10.0 | The model considers it phishing. |
 | `scam` | 10.0 | The model considers it a scam. |
 | `filter_manipulation` | 2.0 | The text tries to influence an automated filter. |

@@ -165,7 +165,7 @@ impl Actions {
 
 impl Default for Actions {
     fn default() -> Self {
-        Self { mark_as_spam: Some(4.0), greylist: Some(8.0), tempfail: None, reject: Some(12.0), discard: None }
+        Self { mark_as_spam: Some(8.0), greylist: Some(10.0), tempfail: None, reject: Some(12.0), discard: None }
     }
 }
 
@@ -237,7 +237,7 @@ scores! {
     }
     model: ModelScores {
         // No single model answer reaches the default reject threshold.
-        spam = 8.0,
+        spam = 10.0,
         phishing = 10.0,
         scam = 10.0,
         filter_manipulation = 2.0,
@@ -415,7 +415,7 @@ impl Blocklist {
 mod tests {
     use super::*;
 
-    const MINIMAL: &str = "[milter]\nlisten = [\"inet:127.0.0.1:8891\"]\n[model]\nurl = \"http://m:11434\"\nname = \"x\"\n";
+    const MINIMAL: &str = "[milter]\nlisten = [\"inet:127.0.0.1:8896\"]\n[model]\nurl = \"http://m:11434\"\nname = \"x\"\n";
 
     #[test]
     fn shipped_example_is_valid() {
@@ -423,7 +423,7 @@ mod tests {
         assert!(!config.dry_run);
         assert_eq!(config.actions.reject, Some(12.0));
         assert_eq!(config.milter.listen.len(), 2);
-        assert_eq!(config.actions.greylist, Some(8.0));
+        assert_eq!(config.actions.greylist, Some(10.0));
     }
 
     /// Removing the "#" from every setting must give a valid file that
@@ -445,6 +445,16 @@ mod tests {
         let socket = socket.display().to_string();
         for text in [include_str!("../man/aimilter.8"), include_str!("../docs/installation.md")] {
             assert!(text.contains(&socket));
+        }
+        let Listen::Inet(host, port) = &config.milter.listen[1] else { panic!("no port") };
+        for text in [
+            include_str!("../README.md"),
+            include_str!("../docs/installation.md"),
+            include_str!("../docs/index.html"),
+            include_str!("../man/aimilter.8"),
+        ] {
+            assert!(text.contains(&format!("inet:{host}:{port}")), "Postfix");
+            assert!(text.contains(&format!("inet:{port}@{host}")), "Sendmail");
         }
     }
 
@@ -468,6 +478,17 @@ mod tests {
         for (name, threshold) in Actions::default().all() {
             let entry = threshold.map_or(format!("\n.B {name}\n"), |points| format!("\n.BR {name} \" ({points:.1})\"\n"));
             assert!(manual.contains(&entry), "{name} in the man page");
+            if let Some(points) = threshold {
+                assert!(include_str!("../docs/index.html").contains(&format!("\n{name} = {points:.1}")), "{name} on the web page");
+            }
+        }
+        let Actions { mark_as_spam: Some(mark), greylist: Some(greylist), reject: Some(reject), .. } = Actions::default() else {
+            panic!("an action is off")
+        };
+        for page in [include_str!("../README.md"), include_str!("../docs/installation.md")] {
+            for range in [format!("below {mark}"), format!("{mark} to {greylist}"), format!("{greylist} to {reject}"), format!("from {reject}")] {
+                assert!(page.contains(&format!("\n| {range} | ")), "{range} in the table of actions");
+            }
         }
         for page in [manual, include_str!("../man/aimilter.8")] {
             assert!(page.contains(concat!("\"aimilter ", env!("CARGO_PKG_VERSION"), "\"")), "version in the man page");
@@ -571,11 +592,11 @@ mod tests {
     #[test]
     fn listen_accepts_postfix_and_sendmail_spellings() {
         let parse = |s: &str| Listen::try_from(s.to_owned());
-        assert_eq!(parse("inet:127.0.0.1:8891"), parse("inet:8891@127.0.0.1"));
-        assert_eq!(parse("inet:[::1]:8891").unwrap(), Listen::Inet("::1".into(), 8891));
+        assert_eq!(parse("inet:127.0.0.1:8896"), parse("inet:8896@127.0.0.1"));
+        assert_eq!(parse("inet:[::1]:8896").unwrap(), Listen::Inet("::1".into(), 8896));
         assert!(parse("unix:relative").is_err());
-        assert!(parse("inet::8891").is_err());
-        assert!(parse("8891").is_err());
+        assert!(parse("inet::8896").is_err());
+        assert!(parse("8896").is_err());
     }
 
     #[test]

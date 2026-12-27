@@ -19,7 +19,7 @@ the answer of the model, and mail that was not checked.
 |---|---|
 | `invalid configuration in ...` | The next lines show the place. Settings must be in the right section, and unknown ones are errors. |
 | `the user aimilter does not exist` | The service starts as root and continues as this user, which the package creates. Install the package again. |
-| `cannot listen on ... Address in use` | Another program uses the port, often OpenDKIM. Change `listen`, and the address in the mail server. |
+| `cannot listen on ... Address in use` | Another program uses the port. Change `listen`, and the address in the mail server. |
 | `another process is listening on ...` | aimilter is already running. |
 
 ## The log file stays empty
@@ -41,10 +41,10 @@ the answer of the model, and mail that was not checked.
 |---|---|
 | `Connection refused` | The model server is not running, or listens only on its own machine. See [installation](installation.md). |
 | `busy with other messages` | Much mail at once. If it happens often, raise `max_concurrent` or use a faster model. |
-| `no answer within 10s` | The model is loading or overloaded. With Ollama, set `keep_alive`. Otherwise raise `timeout` or lower `max_concurrent`. |
+| `no answer within 10s` | The model is loading or overloaded. With Ollama, set `keep_alive`; with [LM Studio](installation.md#lm-studio), load the model yourself. Otherwise raise `timeout` or lower `max_concurrent`. |
 | `server answered 404` | The model is not installed, or the server does not offer `/v1/systemone`. Ollama needs version 0.35 or later. |
 | `server answered 401` or `403` | `api_key` is missing or wrong. |
-| `TOO LITTLE ROOM` in `aimilter check` | The context of the model is too small for long messages, so it only sees part of them. See [installation](installation.md#1-prepare-the-model). |
+| `TOO LITTLE ROOM` in `aimilter check` | The context or the batch size of the model is too small for long messages, so it only sees part of them. The next line shows the reason the server gave. See [installation](installation.md#1-prepare-the-model). |
 | `server answered 400` | The model refuses even a short text. The log shows the reason it gave. |
 | `unexpected answer` | The server answers in another format, for example because `name` is not a decision model. |
 | `paused after repeated failures` | The model failed five times in a row. Look for the first error above it. |

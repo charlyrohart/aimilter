@@ -91,7 +91,7 @@ asked to wait once more.
 - With Ollama, set `keep_alive`, so that the model stays loaded.
 - A smaller `max_text` makes answers faster but shows the model less.
 - If `aimilter check` says that the model has too little room, every long message
-  takes several questions. Give the model a longer context, see
+  takes several questions. Load the model with a longer context or a larger batch size, see
   [installation](installation.md#1-prepare-the-model).
 
 ## Changing the model

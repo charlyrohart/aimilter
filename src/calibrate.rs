@@ -476,7 +476,8 @@ mod tests {
     #[test]
     fn harsher_actions_stay_above_milder_ones() {
         let ham = many(&[(0.0, 900), (6.0, 100)]);
-        let suggestions = suggest_all(current(&Actions::default()), &ham, &many(&[(20.0, 1000)]));
+        let actions = Actions { mark_as_spam: Some(4.0), greylist: Some(8.0), ..Actions::default() };
+        let suggestions = suggest_all(current(&actions), &ham, &many(&[(20.0, 1000)]));
         let thresholds: Vec<f64> = suggestions.iter().map(|s| s.2).collect();
         assert_eq!(thresholds, [7.0, 8.0, 12.0]);
     }

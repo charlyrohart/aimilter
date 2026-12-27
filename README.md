@@ -47,9 +47,9 @@ link has a foreign letter that looks like a Latin one; the model's answer is
 simulated.
 
     action:   reject
-    score:    18.7
+    score:    18.8
     findings: sender.spf_softfail=1.0 sender.dmarc_fail_policy_quarantine=4.0
-              links.lookalike_letters=4.0 model.spam=0.2 model.phishing=9.4
+              links.lookalike_letters=4.0 model.spam=0.3 model.phishing=9.4
               model.scam=0.1
     model:    legitimate=0.01 newsletter=0.01 spam=0.03 phishing=0.94 scam=0.01
 
@@ -57,9 +57,9 @@ With the default settings, the score leads to one of these:
 
 | Score | What happens |
 |---|---|
-| below 4 | Delivered |
-| 4 to 8 | Delivered with the header `X-Spam-Flag: YES` |
-| 8 to 12 | An unknown sender is asked to try again later (greylisting) |
+| below 8 | Delivered |
+| 8 to 10 | Delivered with the header `X-Spam-Flag: YES` |
+| 10 to 12 | An unknown sender is asked to try again later (greylisting) |
 | from 12 | Refused; the sender is told by their own mail server |
 
 No mail is put aside where nobody sees it.
@@ -117,12 +117,12 @@ without touching any mail, also remove the `#` before `dry_run = true`. Then:
 
 Connect Postfix in `main.cf`:
 
-    smtpd_milters = inet:127.0.0.1:8891
+    smtpd_milters = inet:127.0.0.1:8896
     milter_default_action = accept
 
 or Sendmail in `sendmail.mc`:
 
-    INPUT_MAIL_FILTER(`aimilter', `S=inet:8891@127.0.0.1, T=R:60s;E:5m')dnl
+    INPUT_MAIL_FILTER(`aimilter', `S=inet:8896@127.0.0.1, T=R:60s;E:5m')dnl
 
 With these settings, mail is delivered unchecked while aimilter is not running.
 The [installation guide](docs/installation.md) has the details.
@@ -176,6 +176,8 @@ service of your own start `aimilter run` as root. It continues as that user.
 
 - Rate limits
 - Looking inside RAR and 7z archives
+- Links and text in PDF, Office, calendar and text files, and in messages
+  attached as a plain file
 - Learning from corrected mistakes
 - Tests with a large amount of real mail
 
