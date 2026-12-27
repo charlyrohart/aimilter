@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 72" role="img" aria-label="aimilter">
+  <defs>
+    <pattern id="s" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
+      <rect width="24" height="24" fill="#fff"/>
+      <rect width="8" height="24" fill="#d1343c"/>
+      <rect x="12" width="8" height="24" fill="#2457a6"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="94" height="70" rx="9" fill="url(#s)" stroke="#1b2a41" stroke-width="2"/>
+  <rect x="9" y="9" width="78" height="54" rx="3" fill="#fff"/>
+  <path d="M10 11 48 42 86 11" fill="none" stroke="#1b2a41" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

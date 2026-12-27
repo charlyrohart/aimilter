@@ -1,0 +1,227 @@
+.TH AIMILTER 8 2026-12-27 "aimilter 1.0.0" "System Administration"
+.SH NAME
+aimilter \- antispam milter using a local decision model
+.SH SYNOPSIS
+.B aimilter
+.RB [ \-c
+.IR file ]
+.B run
+.br
+.B aimilter
+.RB [ \-c
+.IR file ]
+.B check
+.br
+.B aimilter
+.RB [ \-c
+.IR file ]
+.B scan
+.RB [ \-\-ip
+.IR address ]
+.RB [ \-\-helo
+.IR name ]
+.RB [ \-\-sender
+.IR address ]
+.I message
+.br
+.B aimilter
+.RB [ \-c
+.IR file ]
+.B calibrate
+.B \-\-ham
+.I folder
+.B \-\-spam
+.I folder
+.RB [ \-\-limit
+.IR number ]
+.RB [ \-\-recorded ]
+.SH DESCRIPTION
+.B aimilter
+is a mail filter for Postfix and Sendmail.
+It checks the sender with SPF, DKIM, DMARC, ARC and reverse DNS, looks for
+disguised links and risky attachments, optionally asks DNS blocklists, and
+asks a decision model running on your own hardware what kind of mail the
+message is.
+Every finding is worth a number of points.
+The sum decides whether the message is accepted, marked, delayed or
+rejected.
+.PP
+Mail from authenticated users and from trusted networks is not checked.
+.PP
+To try
+.B aimilter
+without touching any mail, set
+.B dry_run
+to true in
+.BR aimilter.conf (5).
+It then only reports what it would do.
+.PP
+It does not detect viruses.
+.SH COMMANDS
+.TP
+.B run
+Run the milter in the foreground.
+This is what the systemd service does.
+Started by root, it creates its sockets and its log file and then continues as the
+user aimilter.
+The signals SIGTERM and SIGINT stop it after the messages being checked.
+SIGHUP has no effect; restart the service to use changed settings.
+.TP
+.B check
+Read the configuration, ask every enabled blocklist for its test entry and
+ask the model about a short and a very long text.
+Use it after every change of the configuration.
+.TP
+.BI scan " message"
+Check one message file, or standard input if
+.I message
+is \(lq\-\(rq, and print the result.
+Nothing is changed or delivered.
+.TP
+.B calibrate
+Check mail you have sorted into good mail and spam, and suggest thresholds for
+the actions.
+Nothing is changed.
+At least 50 messages of each kind are needed for a suggestion.
+.TP
+.B help
+Show the commands and their options.
+.SH OPTIONS
+.TP
+.BR \-c ", " \-\-config " \fIfile\fR"
+Configuration file.
+Default:
+.IR /etc/aimilter/aimilter.conf .
+Blocklists are read from the directory
+.I blocklists
+next to it.
+.TP
+.BR \-h ", " \-\-help
+Show help.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SS Options of scan
+.TP
+.BI \-\-ip " address"
+Address of the client that sent the message.
+Without it, SPF, reverse DNS, HELO and address blocklists are skipped.
+.TP
+.BI \-\-helo " name"
+Name the client gave in HELO or EHLO.
+.TP
+.BI \-\-sender " address"
+Envelope sender.
+.SS Options of calibrate
+.TP
+.BI \-\-ham " folder"
+Good mail.
+A folder is a Maildir, a directory of message files, which is searched
+recursively, or an mbox file.
+.TP
+.BI \-\-spam " folder"
+Spam, phishing and scams.
+.TP
+.BI \-\-limit " number"
+Newest messages to use of each kind.
+Default: 1000.
+.TP
+.B \-\-recorded
+Use the results stored in the X\-AIMilter headers when the messages arrived,
+instead of checking the messages again.
+.SH HEADERS
+.TP
+.B X\-AIMilter
+The action, the score and all findings with their points.
+Added to every checked message that is not refused.
+.TP
+.B X\-Spam\-Flag
+Set to YES if the action is
+.BR mark_as_spam .
+Not added in dry\-run mode.
+.TP
+.B Authentication\-Results
+Results of SPF, DKIM, DMARC, ARC and reverse DNS (RFC 8601).
+.PP
+Headers with these names that arrive with a message are removed, so that a
+sender cannot forge a result.
+X\-Spam\-Flag is left alone in dry\-run mode, and Authentication\-Results of
+other servers always are.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+The configuration is wrong, a file cannot be read, or the model does not answer
+.RB ( check " and " calibrate ).
+A blocklist that does not work is reported by
+.B check
+but is not an error.
+.TP
+.B 2
+Wrong command line.
+.SH FILES
+.TP
+.I /etc/aimilter/aimilter.conf
+Configuration, see
+.BR aimilter.conf (5).
+.TP
+.I /etc/aimilter/scores/*.conf
+Points for each finding, one file for each kind.
+.TP
+.I /etc/aimilter/blocklists/*.conf
+DNS blocklists, one file each, all off by default.
+.TP
+.I /run/aimilter.sock
+Unix socket for the mail server.
+Members of the group aimilter may use it.
+.TP
+.I /var/log/aimilter.log
+Log of the service, rotated weekly.
+Errors that prevent a start are also in the systemd journal.
+.TP
+.I /usr/share/doc/aimilter
+Guides to installation, tuning and troubleshooting.
+.SH EXAMPLES
+Check a message as if it had been sent by a certain client:
+.PP
+.RS 4
+.EX
+aimilter scan \-\-ip 192.0.2.10 \-\-helo mail.example.com \e
+    \-\-sender joe@example.com message.eml
+.EE
+.RE
+.PP
+Suggest thresholds from two Maildir folders:
+.PP
+.RS 4
+.EX
+aimilter calibrate \-\-ham ~/Maildir/.Good \-\-spam ~/Maildir/.Junk
+.EE
+.RE
+.PP
+Use it in Postfix
+.RI ( main.cf ):
+.PP
+.RS 4
+.EX
+smtpd_milters = inet:127.0.0.1:8891
+milter_default_action = accept
+.EE
+.RE
+.PP
+Use it in Sendmail
+.RI ( sendmail.mc ):
+.PP
+.RS 4
+.EX
+INPUT_MAIL_FILTER(\(gaaimilter\(aq, \(gaS=inet:8891@127.0.0.1, T=R:60s;E:5m\(aq)dnl
+.EE
+.RE
+.SH SEE ALSO
+.BR aimilter.conf (5),
+.BR postconf (5),
+.BR sendmail (8),
+.BR journalctl (1),
+.BR logrotate (8)

@@ -1,0 +1,133 @@
+# Installation
+
+## 1. Prepare the model
+
+You need a server that offers `/v1/systemone`, and a decision model. The easiest is
+[Ollama](https://ollama.com) 0.35 or later:
+
+    ollama pull nemotron-3.5-decision:8b
+
+`clef-flash:9b` is an alternative and needs Ollama 0.35.1. Both need a GPU with enough memory, about 9
+and 12 GB. vLLM and SGLang also work if they support the model; see its model
+card. So does [LM Studio](https://lmstudio.ai/docs/developer/jev-compat/systemone),
+usually on port 1234.
+
+A long message needs more than 4096 tokens, which is all that Ollama allows by
+default on a GPU with less than 24 GB. In that case add this in the next step:
+
+    Environment="OLLAMA_CONTEXT_LENGTH=16384"
+
+If the model runs on another machine, Ollama must accept connections from the
+network. On that machine, run `sudo systemctl edit ollama` and add:
+
+    [Service]
+    Environment="OLLAMA_HOST=0.0.0.0"
+
+Ollama has no login, and the text of your mail is sent to it. Use a private
+network, and let the firewall accept only the mail server. For a connection over
+other networks, put a proxy with HTTPS and a key in front of it and set `api_key`.
+
+## 2. Install the package
+
+The packages need glibc 2.38 or later: Fedora 39, RHEL 10, Debian 13, Ubuntu 24.04
+or newer. For older systems, [build the program](../README.md#build) there.
+
+    sudo dnf install ./aimilter-*.rpm      # Fedora, RHEL and similar
+    sudo apt install ./aimilter_*.deb      # Debian, Ubuntu
+
+## 3. Configure
+
+In `/etc/aimilter/aimilter.conf`, set `url` to the address of the model. With
+Ollama, also set `keep_alive = "24h"`; otherwise it unloads the model when there
+is no mail for a while, and the next message may time out.
+
+aimilter acts on mail as soon as the mail server uses it. To watch first, remove
+the `#` before `dry_run = true`: it then only logs what it would do. That is a good
+idea until you have seen it work with your mail. Then check and start:
+
+    sudo aimilter check
+    sudo systemctl enable aimilter
+    sudo systemctl restart aimilter
+
+## 4. Connect the mail server
+
+aimilter listens on port 8891 of the local machine. OpenDKIM is often set to the
+same port. If you use it, change one of the two.
+
+### Postfix
+
+In `/etc/postfix/main.cf`:
+
+    smtpd_milters = inet:127.0.0.1:8891
+    milter_default_action = accept
+
+If you already have milters, add aimilter to the list, separated by a comma.
+
+With `accept`, mail is delivered unchecked while aimilter is not running. The
+default, `tempfail`, makes senders try again later. Then:
+
+    sudo postfix check && sudo systemctl reload postfix
+
+### Sendmail
+
+In `/etc/mail/sendmail.mc`, before the `MAILER` lines:
+
+    INPUT_MAIL_FILTER(`aimilter', `S=inet:8891@127.0.0.1, T=R:60s;E:5m')dnl
+
+Without an `F=` flag, mail is delivered unchecked while aimilter is not running.
+Add `F=T` to make senders try again later. Then:
+
+    sudo make -C /etc/mail && sudo systemctl restart sendmail
+
+### Unix socket
+
+Instead of the port, you can use `/run/aimilter.sock`: write
+`unix:/run/aimilter.sock` for Postfix and `S=local:/run/aimilter.sock` for
+Sendmail. The user of the mail server needs access:
+
+    sudo usermod -aG aimilter postfix && sudo systemctl restart postfix
+
+This does not work if `smtpd` is chrooted, as it is by default on Debian. SELinux
+may need a local policy.
+
+## 5. See whether it works
+
+Send yourself a message from outside and look at the log:
+
+    sudo tail -f /var/log/aimilter.log
+
+There is one line per message:
+
+    2026-12-26T16:42:07.318+01:00  INFO aimilter::session: checked queue_id="4Q1" client=Some(192.0.2.10) sender="joe@example.com"
+    from="joe@example.com" recipients=1 action=accept dry_run=true score=0.0
+    findings=model.legitimate_credit=-1.5 model_ms=140
+
+The message itself has an `X-AIMilter` header with the same information.
+
+## 6. Let it act
+
+If you set `dry_run = true`, watch the results for a week or two and see
+[tuning](tuning.md). When you are satisfied, put the `#` back and restart the
+service.
+
+## What happens to spam
+
+With the default settings:
+
+| Score | What happens |
+|---|---|
+| below 4 | Delivered |
+| 4 to 8 | Delivered with the header `X-Spam-Flag: YES` |
+| 8 to 12 | An unknown sender is asked to try again later. The retry is delivered with the header. |
+| from 12 | Refused; the sender is told by their own mail server |
+
+No mail is put aside where nobody sees it. aimilter does not store messages: while
+a sender waits, the message stays on their server.
+
+## Sorting marked mail into a folder
+
+Messages that reach `mark_as_spam` have the header `X-Spam-Flag: YES`. With
+Dovecot and Sieve:
+
+    require ["fileinto"];
+    if header :is "X-Spam-Flag" "YES" { fileinto "Junk"; }

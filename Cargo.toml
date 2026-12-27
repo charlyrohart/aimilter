@@ -1,0 +1,107 @@
+[package]
+name = "aimilter"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.91"
+license = "Apache-2.0"
+description = "Self-sufficient antispam milter for Postfix and Sendmail using local decision models"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+flate2 = "1"
+html5gum = "0.9"
+idna = "1"
+ipnet = { version = "2", features = ["serde"] }
+mail-auth = { version = "0.17", features = ["arc"] }
+mail-parser = "1.1"
+nix = { version = "0.32", features = ["user"] }
+psl = "2"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["chrono", "fmt"] }
+url = "2"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Build the packages with package.sh; it fills in the library versions ($auto).
+
+[package.metadata.deb]
+maintainer = "aimilter contributors"
+section = "mail"
+priority = "optional"
+depends = "$auto, adduser, ca-certificates, libgcc-s1"
+recommends = "logrotate"
+suggests = "postfix | sendmail-bin"
+extended-description = """\
+Checks incoming mail with SPF, DKIM, DMARC, link and attachment checks and a \
+decision model running on your own hardware. Works with Postfix and Sendmail."""
+assets = [
+    ["target/release/aimilter", "usr/bin/", "755"],
+    ["etc/aimilter.conf", "etc/aimilter/", "644"],
+    ["etc/blocklists/*.conf", "etc/aimilter/blocklists/", "644"],
+    ["etc/scores/*.conf", "etc/aimilter/scores/", "644"],
+    ["pkg/aimilter.logrotate", "etc/logrotate.d/aimilter", "644"],
+    ["README.md", "usr/share/doc/aimilter/", "644"],
+    ["docs/*.md", "usr/share/doc/aimilter/docs/", "644"],
+    ["man/*.5", "usr/share/man/man5/", "644"],
+    ["man/*.8", "usr/share/man/man8/", "644"],
+]
+conf-files = [
+    "/etc/logrotate.d/aimilter",
+    "/etc/aimilter/aimilter.conf",
+    "/etc/aimilter/blocklists/0spam.conf",
+    "/etc/aimilter/blocklists/blocklist-de.conf",
+    "/etc/aimilter/blocklists/nordspam-domain.conf",
+    "/etc/aimilter/blocklists/nordspam.conf",
+    "/etc/aimilter/blocklists/psbl.conf",
+    "/etc/aimilter/blocklists/spamcop.conf",
+    "/etc/aimilter/blocklists/spamhaus-domain.conf",
+    "/etc/aimilter/blocklists/spamhaus.conf",
+    "/etc/aimilter/blocklists/surbl.conf",
+    "/etc/aimilter/blocklists/uceprotect.conf",
+    "/etc/aimilter/blocklists/uribl.conf",
+    "/etc/aimilter/scores/files.conf",
+    "/etc/aimilter/scores/links.conf",
+    "/etc/aimilter/scores/message.conf",
+    "/etc/aimilter/scores/model.conf",
+    "/etc/aimilter/scores/sender.conf",
+]
+maintainer-scripts = "pkg/deb"
+systemd-units = { unit-name = "aimilter", unit-scripts = "pkg" }
+
+[package.metadata.generate-rpm]
+summary = "Antispam milter for Postfix and Sendmail using local decision models"
+assets = [
+    { source = "target/release/aimilter", dest = "/usr/bin/aimilter", mode = "755" },
+    { source = "pkg/aimilter.service", dest = "/usr/lib/systemd/system/aimilter.service", mode = "644" },
+    { source = "etc/aimilter.conf", dest = "/etc/aimilter/aimilter.conf", mode = "640", group = "aimilter", config = "noreplace" },
+    { source = "etc/blocklists/*.conf", dest = "/etc/aimilter/blocklists/", mode = "640", group = "aimilter", config = "noreplace" },
+    { source = "etc/scores/*.conf", dest = "/etc/aimilter/scores/", mode = "640", group = "aimilter", config = "noreplace" },
+    { source = "pkg/aimilter.logrotate", dest = "/etc/logrotate.d/aimilter", mode = "644", config = "noreplace" },
+    { source = "README.md", dest = "/usr/share/doc/aimilter/README.md", mode = "644", doc = true },
+    { source = "docs/*.md", dest = "/usr/share/doc/aimilter/docs/", mode = "644", doc = true },
+    { source = "man/*.5", dest = "/usr/share/man/man5/", mode = "644", doc = true },
+    { source = "man/*.8", dest = "/usr/share/man/man8/", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/aimilter/LICENSE", mode = "644" },
+]
+pre_install_script = "pkg/rpm/pre.sh"
+post_install_script = "pkg/rpm/post.sh"
+pre_uninstall_script = "pkg/rpm/preun.sh"
+post_uninstall_script = "pkg/rpm/postun.sh"
+
+[package.metadata.generate-rpm.requires]
+ca-certificates = "*"
+coreutils = "*"
+shadow-utils = "*"
+systemd = "*"
+
+[package.metadata.generate-rpm.recommends]
+logrotate = "*"

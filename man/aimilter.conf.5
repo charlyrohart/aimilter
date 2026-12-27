@@ -1,0 +1,332 @@
+.TH AIMILTER.CONF 5 2026-12-26 "aimilter 1.0.0" "File Formats"
+.SH NAME
+aimilter.conf \- configuration of aimilter
+.SH SYNOPSIS
+.I /etc/aimilter/aimilter.conf
+.br
+.I /etc/aimilter/scores/*.conf
+.br
+.I /etc/aimilter/blocklists/*.conf
+.SH DESCRIPTION
+The files are written in TOML.
+Text is quoted, numbers of points have a decimal point, and lines starting with
+\(lq#\(rq are comments.
+An unknown setting is an error, so that a typing mistake does not go unnoticed.
+.PP
+Changes take effect after a restart of the service.
+Run
+.B aimilter check
+before that.
+.SH GENERAL SETTINGS
+These come first in the file, before any section.
+.TP
+.BR dry_run " (false)"
+Only log what would be done and add an X\-AIMilter header.
+.TP
+.BR trusted_networks " ([\(dq127.0.0.0/8\(dq, \(dq::1/128\(dq])"
+Networks whose mail is not checked.
+Mail of authenticated users never is.
+.TP
+.B dns_server
+Address and port of the DNS server to use, for example \(dq127.0.0.1:53\(dq.
+Default: the servers in
+.IR /etc/resolv.conf .
+.TP
+.B log_file
+Log file of the service.
+It must belong to the user
+.BR aimilter .
+Without this setting, or if the file cannot be written, the log goes to the systemd
+journal.
+The packages set it to
+.IR /var/log/aimilter.log .
+.IP
+The file is rotated by
+.IR /etc/logrotate.d/aimilter .
+The service may write in
+.I /var/log
+only; for another directory, add it to
+.B ReadWritePaths
+with
+.BR "systemctl edit aimilter" .
+.TP
+.BR log_level " (\(dqinfo\(dq)"
+.B error
+for problems that need attention,
+.B warn
+for these and anything that did not work, such as a model that does not answer,
+.B info
+for these and one line per message,
+.B debug
+for more details about each message.
+.SH SECTION [milter]
+.TP
+.B listen
+Required.
+List of addresses the mail server can connect to, in the form
+.BI unix: /path
+or
+.BI inet: host : port\fR.
+.TP
+.BR socket_mode " (\(dq0660\(dq)"
+Permissions of Unix sockets.
+.TP
+.BR max_message_size " (52428800)"
+Bytes of a message that are kept in memory.
+The rest of a larger message is not looked at, and its DKIM signatures cannot be
+checked.
+All messages together get 512 MB; if that is not enough, they are cut as well.
+.SH SECTION [model]
+.TP
+.B url
+Required.
+Address of a server offering
+.IR /v1/systemone ,
+such as Ollama 0.35 or later, LM Studio, vLLM or SGLang.
+The text of messages is sent there, so use a private network or https.
+No proxy is used and redirects are not followed.
+.TP
+.B name
+Required.
+Name of the decision model.
+.TP
+.BR timeout " (\(dq10s\(dq)"
+Longest time to wait for an answer.
+If other messages keep the model busy, waiting for them may take as long again.
+The units are ms, s and m.
+.TP
+.BR max_concurrent " (4)"
+Questions sent to the model at the same time.
+.TP
+.BR on_failure " (\(dqcontinue\(dq)"
+What to do if the model does not answer.
+.B continue
+decides with the other findings only.
+.B tempfail
+asks the sending server to try again later, unless the other findings are
+already enough to refuse the message.
+.IP
+After five failures in a row the model is not asked for 30 seconds.
+.TP
+.B api_key
+Key sent as a bearer token, for a server behind an authenticating proxy.
+.TP
+.B keep_alive
+For Ollama only: how long to keep the model loaded after a question, for example
+\(dq24h\(dq.
+Without it, Ollama unloads an idle model, and the next message may time out.
+.TP
+.BR max_text " (12000)"
+Bytes of message text shown to the model, from 500 to 28000.
+Up to a quarter is used for text that is not displayed to the reader.
+Of longer texts the beginning and the end are used.
+If the model refuses a text because its context is too small, it gets a shorter one.
+.SH SECTION [actions]
+Score from which each action applies.
+If several apply, the one with the highest threshold is taken.
+An action that is not listed is never taken.
+Mail that only goes to postmaster or abuse is marked at most, so that people can
+always report a problem.
+Without this section, the values in parentheses are used; with it, only those
+you list.
+.TP
+.BR mark_as_spam " (4.0)"
+Deliver the message with the header X\-Spam\-Flag: YES.
+.TP
+.BR greylist " (8.0)"
+Ask the sending server to try again later if the sender is not known yet.
+A retry is accepted after 5 minutes.
+Mail servers do so by themselves; many spam programs do not.
+The retry is delivered, with the header if the score reaches
+.BR mark_as_spam .
+A sender that passed is not delayed again for 35 days when writing to the same
+recipients.
+This is kept in memory and forgotten when the service restarts.
+This also applies to mail that reaches
+.BR mark_as_spam ,
+whichever of the two thresholds is higher.
+.TP
+.B tempfail
+Ask the sending server to try again later, every time.
+.TP
+.BR reject " (12.0)"
+Refuse the message.
+The sender is told by their own mail server.
+.TP
+.B discard
+Accept the message and delete it.
+Nobody is told, so mistakes go unnoticed.
+.SH SCORES
+The files ending in
+.I .conf
+in the directory
+.I scores
+set the points for each finding, with the defaults in parentheses.
+All must be zero or more.
+Zero switches a finding off, and a missing line or file means the default.
+.PP
+In logs and headers, a finding has the name of its file and setting:
+.B files.executable=12.0
+comes from
+.B executable
+in
+.IR files.conf .
+.SS sender.conf
+.TP
+.BR spf_fail " (2.0)"
+SPF says the client may not send for this domain.
+The three SPF findings do not count if DMARC or a signature proves the sender, as
+for forwarded mail.
+.TP
+.BR spf_softfail " (1.0)"
+SPF says the client probably may not send for this domain.
+.TP
+.BR spf_missing " (0.5)"
+The domain has no usable SPF record.
+.TP
+.BR dmarc_fail_policy_none " (1.0)"
+DMARC failed and the domain only wants reports.
+.TP
+.BR dmarc_fail_policy_quarantine " (4.0)"
+DMARC failed and the domain asks for quarantine.
+.TP
+.BR dmarc_fail_policy_reject " (8.0)"
+DMARC failed and the domain asks for rejection.
+.TP
+.BR reverse_dns_missing " (1.5)"
+The client's address has no matching name in DNS.
+.TP
+.BR from_invalid " (8.0)"
+The From header is missing, malformed or names senders in several domains.
+DMARC cannot check such mail, so forgers use this to avoid it.
+.TP
+.BR helo_invalid " (1.5)"
+The client gave no full name in HELO, or gave ours.
+.TP
+.BR other_address_in_name " (2.0)"
+The sender's display name shows an address of another domain.
+.SS message.conf
+.TP
+.BR date_invalid " (1.0)"
+The Date header is missing, unreadable or more than 2 hours in the future.
+.TP
+.BR id_invalid " (1.0)"
+The Message\-ID header is missing or malformed.
+.TP
+.BR image_without_text " (2.0)"
+A large picture from the web and hardly any text, so the model has little to judge.
+.SS links.conf
+.TP
+.BR disguised_by_at_sign " (4.0)"
+A link has a site name before an @ sign, which browsers ignore.
+.TP
+.BR ip_address " (2.5)"
+A link opens a public IP address.
+.TP
+.BR lookalike_letters " (4.0)"
+A link uses foreign letters that look like Latin ones.
+.SS files.conf
+.TP
+.BR executable " (12.0)"
+An attachment, or a file in an attached ZIP, gzip or tar archive, is a program, script, shortcut or disk image.
+By default this is enough to reject the message.
+.TP
+.BR office_macros " (3.0)"
+An Office file with macros, or of a type made for them, such as .xlsm.
+.TP
+.BR encrypted_zip " (2.5)"
+A ZIP attachment is encrypted.
+.TP
+.BR unreadable_archive " (2.0)"
+An archive that aimilter cannot look into, such as RAR, 7z and damaged ones.
+.TP
+.BR web_page " (2.0)"
+An attachment is a web page or SVG image.
+.SS model.conf
+These points are multiplied by the probability the model returns.
+.TP
+.BR spam " (8.0)"
+The model considers it spam.
+.TP
+.BR phishing " (10.0)"
+The model considers it phishing.
+.TP
+.BR scam " (10.0)"
+The model considers it a scam.
+.TP
+.BR filter_manipulation " (2.0)"
+The text tries to influence an automated filter.
+.TP
+.BR legitimate_credit " (1.5)"
+Taken off if the model considers it legitimate, unless DMARC failed, a blocklist lists it, or sender.from_invalid, links.disguised_by_at_sign, links.lookalike_letters or files.executable was found.
+.SH BLOCKLISTS
+Every file ending in
+.I .conf
+in the directory
+.I blocklists
+describes one DNS blocklist.
+The file name without its ending is the name of the list in logs and headers and
+may contain letters, digits, \(lq\-\(rq, \(lq_\(rq and \(lq.\(rq.
+All settings except
+.B test
+are required.
+.TP
+.B enabled
+Whether to use the list.
+.TP
+.B type
+.B \(dqip\(dq
+for a list of client addresses,
+.B \(dqdomain\(dq
+for a list of domains.
+Domain lists are asked about the sender's domain and up to 50 domains in all.
+.TP
+.B zone
+DNS zone of the list.
+If the operator gave you a key, it is usually part of the zone.
+.TP
+.B points
+Points if the client, or any of the domains, is listed.
+The points of several lists add up.
+.TP
+.B test
+An entry the list always contains, used by
+.BR "aimilter check" .
+Default: 2.0.0.127 for addresses and
+.I test
+for domains.
+.PP
+Answers meaning that a list refuses this DNS server are not treated as listings.
+A list that contains everything is ignored.
+.SH EXAMPLES
+A small configuration:
+.PP
+.RS 4
+.EX
+[milter]
+listen = ["inet:127.0.0.1:8891"]
+
+[model]
+url = "http://192.0.2.20:11434"
+name = "nemotron\-3.5\-decision:8b"
+keep_alive = "24h"
+
+[actions]
+mark_as_spam = 4.0
+reject = 15.0
+.EE
+.RE
+.PP
+A blocklist,
+.IR /etc/aimilter/blocklists/example.conf :
+.PP
+.RS 4
+.EX
+enabled = true
+type = "ip"
+zone = "bl.example.org"
+points = 3.0
+.EE
+.RE
+.SH SEE ALSO
+.BR aimilter (8)

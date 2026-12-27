@@ -1,0 +1,4 @@
+/target
+/*.rpm
+/*.deb
+/.github-token
