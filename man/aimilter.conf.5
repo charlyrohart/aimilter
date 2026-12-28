@@ -120,6 +120,8 @@ Address of a server offering
 .IR /v1/systemone ,
 such as Ollama 0.35 or later, LM Studio, vLLM or SGLang.
 The text of messages is sent there, so use a private network or https.
+If the model reads pictures, it also gets those inside messages with hardly any
+text.
 No proxy is used and redirects are not followed.
 .TP
 .B name
@@ -128,7 +130,8 @@ Name of the decision model.
 .TP
 .BR timeout " (\(dq10s\(dq)"
 Longest time to wait for an answer.
-If other messages keep the model busy, waiting for them may take as long again.
+If other messages keep the model busy, waiting for them may take as long again, and
+so may a second question about pictures.
 The units are ms, s and m.
 .TP
 .BR max_concurrent " (4)"

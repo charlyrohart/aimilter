@@ -82,14 +82,14 @@ The database belongs to one server. Two mail servers do not share what they know
 
 - **What kind of mail is this?** Legitimate, newsletter, spam, phishing or scam,
   with a probability for each.
-- **Does the text try to influence an automated filter?** A probability.
+- **Does the message try to influence an automated filter?** A probability.
 
 It sees the results of SPF, DKIM and DMARC, what aimilter remembers about the
 sender, the From, Reply-To and Subject headers, names of attachments, the sites
-that links open, and the text. This is
-the text people see: the HTML version if there is one. Text that is not displayed
-and the text of attached messages follow separately and are marked as such.
-Invisible characters are removed, and long texts are shortened in the middle.
+that links open, and the text. This is the text people see: the HTML version if
+there is one. Text that is not displayed and the text of attached messages follow
+separately and are marked as such. Invisible characters are removed, and long texts
+are shortened in the middle.
 
 About the sender it is told, for example, "the recipient has written to this
 sender" or "no earlier message from this sender to the recipient, records go back
@@ -101,6 +101,35 @@ else, but the sender controls the text and can try to look harmless. For that
 reason a favourable answer takes off few points, and none if there is strong
 evidence. With the default settings, the kind of mail alone can mark a message but
 not reject it.
+
+### Pictures
+
+If a message has hardly any text and the model reads pictures, it is asked a second
+time, with the pictures inside the message, and that answer counts. It gets at most
+three PNG, JPEG or WebP pictures: first those that the text shows, the largest
+first. If the server refuses them, each is tried alone, and the most suspicious
+answer counts. The text is always judged alone first, so pictures never take time
+from it: each question has the full `timeout`.
+
+Servers do not say whether a model reads pictures. aimilter finds out with a small
+picture of its own when the first message with one arrives, and writes the result
+to the log. If the model reads none, only text is judged, and aimilter tries again
+after a day. `sudo aimilter check` shows the result at once.
+
+What the model does not see:
+
+- Pictures linked from the web. They are never fetched, because that would tell the
+  sender that the address is in use.
+- Icons, files above 7 MB, pictures above 25 megapixels, GIF pictures, and pictures
+  in PDF files, `winmail.dat` or attached messages.
+- The address in a QR code. It is not decoded, so it is not compared with
+  blocklists either.
+- A picture cut into many thin strips. Parts less than 32 pixels high or wide count
+  as icons.
+- Writing that only the transparency of a picture shows. Some servers drop it, and
+  the model then sees an even area.
+- Pictures that need more room than the model has. A larger context helps, see
+  [installation](installation.md#1-prepare-the-model).
 
 ## Findings
 
@@ -191,7 +220,8 @@ Temporary DNS errors never cost points.
 
 ## What leaves your server
 
-- **To the model:** the text described above, to the address you configured.
+- **To the model:** the text and pictures described above, to the address you
+  configured.
 - **To DNS:** lookups for SPF, DKIM, DMARC, ARC and reverse DNS, as any mail
   server makes them.
 - **To blocklists you enabled:** the address of each client, or the domains in
@@ -205,12 +235,13 @@ Nothing else is sent anywhere.
 |---|---|
 | Model does not answer | Decision without the model, or temporary refusal if you set `on_failure = "tempfail"`. After five failures in a row, the model is left alone for 30 seconds. |
 | Model has no room for a long text | It is asked again with a shorter one. `aimilter check` shows this. |
+| Model refuses a picture or does not answer in time | The text of this message has already been judged, and that counts. With `log_level = "debug"` the log shows the reason. If the model does not take a picture of aimilter either, pictures are left out for 5 minutes. |
 | DNS does not answer | The check is skipped after 8 seconds; the others still count |
 | Database fails or does not answer within 2 seconds | Mail is checked without it, with a warning in the log at most once a minute. After a missing answer it is left alone for a minute. |
 | Database is full | The entries that would expire first are dropped, with a warning in the log. The message that found it full is checked without it. |
 | Blocklist refuses queries or lists everything | It is ignored, with a warning in the log at most once an hour |
 | aimilter is not running | Your mail server decides, see [installation](installation.md) |
-| aimilter is stopped | Messages being checked get up to 20 seconds to finish |
+| aimilter is stopped | Messages being checked get up to 35 seconds to finish |
 
 ## Limits
 

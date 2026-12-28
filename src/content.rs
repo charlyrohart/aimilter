@@ -9,6 +9,7 @@ use crate::auth::AuthResults;
 use crate::history::Past;
 use crate::html::Page;
 use crate::links::{Links, is_ideograph, registrable};
+use crate::pictures::{Picture, Shown};
 
 /// Clocks may be wrong, and so may time zones, by a little.
 const MAX_AHEAD: i64 = 2 * 3600;
@@ -38,6 +39,9 @@ pub struct Content {
     pub references: Vec<String>,
     /// Shows pictures from the web and hardly any text.
     pub image_only: bool,
+    /// Pictures inside a message that has hardly any text. Next to a text that
+    /// says enough, they would only cost time.
+    pub pictures: Vec<Picture>,
     reply_to: Option<String>,
     subject: String,
     unsubscribe: bool,
@@ -81,6 +85,7 @@ impl Content {
         content.text = clean(&body.visible, true);
         if letters(&content.text) < MIN_LETTERS {
             content.image_only = body.picture_area >= MIN_PICTURE_AREA;
+            content.pictures = Picture::find(message.root(), &body.pictures);
             // The plain text version may say what the picture shows.
             let plain = message.text_body().filter(|part| matches!(part.kind(), PartKind::Text));
             body.hidden.extend(plain.filter_map(|part| part.text()));
@@ -211,6 +216,7 @@ struct Body {
     visible: String,
     hidden: String,
     picture_area: f64,
+    pictures: Vec<Shown>,
 }
 
 impl Body {
@@ -227,6 +233,7 @@ impl Body {
                 body.visible += &page.visible;
                 body.hidden += &page.hidden;
                 body.picture_area += page.picture_area;
+                body.pictures.extend(page.pictures);
             } else {
                 body.visible += &text;
             }
@@ -412,6 +419,22 @@ mod tests {
         assert!(!html("<img src='cid:photo'>"), "a photo sent by a person");
         let padding = "<p style='display:none'>Our office stays closed on Friday. We are back on Monday as usual.</p>";
         assert!(html(&format!("{picture}{padding}")), "hidden text does not count");
+    }
+
+    #[test]
+    fn pictures_inside_are_kept_if_there_is_hardly_any_text() {
+        let count = |body: &str| {
+            let raw = format!(
+                "From: a@b.example\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n{body}\r\n\
+                 --b\r\nContent-Type: image/webp\r\nContent-Transfer-Encoding: base64\r\n\r\nUklGRgAAAABXRUJQVlA4WAoAAAAAAAAAKwEAxwAA\r\n--b--\r\n"
+            );
+            Content::read(raw.as_bytes()).pictures.len()
+        };
+        assert_eq!(count(""), 1);
+        assert_eq!(count("<p>See below</p>"), 1);
+        let text = "Our office stays closed on Friday. We are back on Monday as usual.";
+        assert_eq!(count(&format!("<p>{text}</p>")), 0);
+        assert_eq!(count(&format!("<p style='display:none'>{text}</p>")), 1, "hidden text does not count");
     }
 
     #[test]

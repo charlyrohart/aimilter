@@ -18,6 +18,11 @@
   sender has written before.
 - The model is told what is known about the sender.
 - The model is not asked again about a message that comes back after greylisting.
+- Models that read pictures, such as `clef-flash:9b`, get the pictures inside
+  messages that have hardly any text. There is nothing to set: aimilter finds out
+  by itself whether the model reads them, and `aimilter check` shows it. The
+  recommended model reads text only.
+- When it stops, the service gives messages being checked 35 seconds instead of 20.
 - Senders that passed greylisting are remembered across restarts, for 30 days
   instead of 35.
 

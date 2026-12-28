@@ -8,6 +8,7 @@ description = "Self-sufficient antispam milter for Postfix and Sendmail using lo
 
 [dependencies]
 anyhow = "1"
+base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
 flate2 = "1"
 html5gum = "0.9"
@@ -16,6 +17,7 @@ ipnet = { version = "2", features = ["serde"] }
 mail-auth = { version = "0.17", features = ["arc"] }
 mail-parser = "1.1"
 nix = { version = "0.32", features = ["user"] }
+percent-encoding = "2"
 psl = "2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 rusqlite = { version = "0.44", features = ["bundled"] }

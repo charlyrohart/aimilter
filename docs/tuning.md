@@ -101,8 +101,14 @@ The model is not asked again about a message that comes back unchanged.
 - If `aimilter check` says that the model has too little room, every long message
   takes several questions. Load the model with a longer context or a larger batch size, see
   [installation](installation.md#1-prepare-the-model).
+- Pictures take longer than text. If the model needs more than `timeout` for them,
+  only the text is judged. Try it with `aimilter scan` and a message that is just a
+  picture, and raise `timeout` if it says `no answer within`.
 
 ## Changing the model
 
 Set `name` in `[model]`, run `sudo aimilter check`, and calibrate again. Models differ in how
 sure they are of their answers, so thresholds that suit one may not suit another.
+
+If the new model reads pictures, include messages that are just a picture in both
+folders: scams, and photos that people send each other.

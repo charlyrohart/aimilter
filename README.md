@@ -71,14 +71,17 @@ No mail is put aside where nobody sees it.
   attachments, including programs inside archives and Office macros.
 - **Model:** works with Ollama 0.35 or later, LM Studio, vLLM and SGLang. If it
   does not answer, the other checks still decide.
+- **Pictures:** some scams are just a picture. A model that reads pictures also
+  gets those inside messages with hardly any text. aimilter finds out by itself
+  whether the model can; the [recommended one](#recommended-model) reads text only.
 - **History:** knows whom your users write to, which messages they sent and who
   has written before, and tells the model. Answers and known senders are less
   easily taken for spam.
 - **Blocklists:** 11 DNS blocklists are included, all off until you enable them.
 - **Tuning:** suggests thresholds from mail you have sorted.
-- **Privacy:** messages are held in memory only and never stored. The text goes to
-  your model and nowhere else. What aimilter remembers about senders holds no
-  text and no readable address, and is deleted after six months at most.
+- **Privacy:** messages are held in memory only and never stored. Text and
+  pictures go to your model and nowhere else. What aimilter remembers about senders
+  holds no text and no readable address, and is deleted after six months at most.
 
 ## What you need
 
@@ -91,14 +94,15 @@ No mail is put aside where nobody sees it.
 **[`nemotron-3.5-decision:8b`](https://ollama.com/library/nemotron-3.5-decision)** by NVIDIA. It
 is the default in the configuration and needs the least memory.
 
-| Model | GPU memory | Ollama | License |
-|---|---|---|---|
-| **`nemotron-3.5-decision:8b`** (recommended) | about 9 GB | 0.35 or later | OpenMDW 1.1 |
-| [`clef-flash:9b`](https://ollama.com/library/clef-flash) by Cloudflare | about 12 GB | 0.35.1 or later | Apache 2.0 |
+| Model | GPU memory | Reads pictures | Ollama | License |
+|---|---|---|---|---|
+| **`nemotron-3.5-decision:8b`** (recommended) | about 9 GB | no | 0.35 or later | OpenMDW 1.1 |
+| [`clef-flash:9b`](https://ollama.com/library/clef-flash) by Cloudflare | about 12 GB | yes | 0.35.1 or later | Apache 2.0 |
 
 It must be a decision model: ordinary chat models do not work. The two have not
-been compared on real mail yet. To use another one, set `name` in the
-configuration and [calibrate again](docs/tuning.md#changing-the-model).
+been compared on real mail yet, and reading pictures has only been tested with a
+simulated model. To use another one, set `name` in the configuration and
+[calibrate again](docs/tuning.md#changing-the-model).
 
 ## Quick start
 
@@ -185,6 +189,8 @@ root. It continues as that user.
 - Looking inside RAR and 7z archives
 - Links and text in PDF, Office, calendar and text files, and in messages
   attached as a plain file
+- GIF pictures, pictures cut into strips, pictures in PDF files and attached
+  messages, and the addresses in QR codes
 - Learning from corrected mistakes
 - Tests with a large amount of real mail
 

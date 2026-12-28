@@ -8,12 +8,17 @@ the configuration. The easiest server is [Ollama](https://ollama.com) 0.35 or la
 
     ollama pull nemotron-3.5-decision:8b
 
-[`clef-flash:9b`](https://ollama.com/library/clef-flash) is an alternative and needs Ollama 0.35.1. Both need a GPU with enough memory, about 9
-and 12 GB. vLLM and SGLang also work if they support the model; see its model
-card. For LM Studio, see [below](#lm-studio).
+This model reads text only. [`clef-flash:9b`](https://ollama.com/library/clef-flash) is an
+alternative that also reads pictures, for scams that are just a picture. It needs
+Ollama 0.35.1. Both need a GPU with enough memory, about 9 and 12 GB. There is
+nothing to set for pictures: `sudo aimilter check` shows whether the model reads
+them.
 
-A long message needs more than 4096 tokens, which is all that Ollama allows by
-default on a GPU with less than 24 GB. In that case add this in the next step:
+vLLM and SGLang also work if they support the model; see its model card. For LM
+Studio, see [below](#lm-studio).
+
+A long message or a large picture needs more than 4096 tokens, which is all that
+Ollama allows by default on a GPU with less than 24 GB. In that case add this in the next step:
 
     Environment="OLLAMA_CONTEXT_LENGTH=16384"
 
@@ -23,9 +28,10 @@ network. On that machine, run `sudo systemctl edit ollama` and add:
     [Service]
     Environment="OLLAMA_HOST=0.0.0.0"
 
-Ollama has no login, and the text of your mail is sent to it. Use a private
-network, and let the firewall accept only the mail server. For a connection over
-other networks, put a proxy with HTTPS and a key in front of it and set `api_key`.
+Ollama has no login, and the text of your mail is sent to it, with pictures if the
+model reads them. Use a private network, and let the firewall accept only the mail
+server. For a connection over other networks, put a proxy with HTTPS and a key in
+front of it and set `api_key`.
 
 ### LM Studio
 

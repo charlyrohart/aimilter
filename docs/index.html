@@ -102,6 +102,7 @@ pre { margin: 0; padding: 1rem 1.1rem; background: var(--code); border: 1px soli
 .copy:hover { color: var(--ink); border-color: var(--soft); }
 
 .table { overflow-x: auto; }
+.table + .fine { max-width: 40rem; }
 .out { width: 100%; border-collapse: collapse; }
 .out th, .out td { text-align: left; vertical-align: top; padding: .8rem 1.5rem .8rem 0; border-bottom: 1px solid var(--line); }
 .out thead th { color: var(--soft); font-size: .95rem; }
@@ -190,7 +191,7 @@ footer span { margin-right: auto; }
       <h2>Why AI is a game changer for spam</h2>
       <p class="intro">Classic filters look for known words and patterns. Today's phishing is well written and different every time. A decision model asks what you would ask: is this a real delivery notice, or somebody pretending to be one?</p>
       <div class="facts">
-        <div><h3>Meaning, not words</h3><p>An old trick in new words needs no new rule. The model judges what the message says.</p></div>
+        <div><h3>Meaning, not words</h3><p>An old trick in new words needs no new rule. The model judges what the message says. Some models also read messages that are <a href="#model">just a picture</a>.</p></div>
         <div><h3>Ready from the first message</h3><p>There is no filter to train before it is useful. You can still adjust the limits to your mail.</p></div>
         <div><h3>Numbers, not chat</h3><p>The model only returns probabilities. It cannot write, click or run anything, whatever a message tells it to do.</p></div>
         <div><h3>On your hardware</h3><p>The model runs on a GPU of yours. No cloud service reads your mail.</p></div>
@@ -251,7 +252,7 @@ reject = 12.0</code></pre>
         <table class="out">
           <thead><tr><th scope="col">To</th><th scope="col">What</th><th scope="col">When</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Your model</th><td>The text, subject and sender of the message, to the address you set</td><td>Unless the other checks already lead to rejection</td></tr>
+            <tr><th scope="row">Your model</th><td>The text, subject and sender of the message, to the address you set. Pictures only if there is hardly any text and the model reads them.</td><td>Unless the other checks already lead to rejection</td></tr>
             <tr><th scope="row">DNS</th><td>The usual lookups for SPF, DKIM, DMARC and reverse DNS</td><td>Always</td></tr>
             <tr><th scope="row">Blocklists</th><td>The client's address or the domains in the message</td><td>Only for lists you enable; 11 are included, all off</td></tr>
           </tbody>
@@ -266,13 +267,14 @@ reject = 12.0</code></pre>
       <p class="intro">NVIDIA's open decision model is the default in the configuration and needs the least memory. The two models below have not been compared on real mail yet.</p>
       <div class="table">
         <table class="out">
-          <thead><tr><th scope="col">Model</th><th scope="col">GPU memory</th><th scope="col">Runs with</th></tr></thead>
+          <thead><tr><th scope="col">Model</th><th scope="col">Reads</th><th scope="col">GPU memory</th><th scope="col">Runs with</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><a href="https://ollama.com/library/nemotron-3.5-decision">nemotron-3.5-decision:8b</a></th><td>About 9 GB. Recommended.</td><td>Ollama 0.35 or later</td></tr>
-            <tr><th scope="row"><a href="https://ollama.com/library/clef-flash">clef-flash:9b</a></th><td>About 12 GB. An alternative by Cloudflare.</td><td>Ollama 0.35.1 or later</td></tr>
+            <tr><th scope="row"><a href="https://ollama.com/library/nemotron-3.5-decision">nemotron-3.5-decision:8b</a></th><td>Text. Recommended.</td><td>About 9 GB</td><td>Ollama 0.35 or later</td></tr>
+            <tr><th scope="row"><a href="https://ollama.com/library/clef-flash">clef-flash:9b</a></th><td>Text and pictures. An alternative by Cloudflare.</td><td>About 12 GB</td><td>Ollama 0.35.1 or later</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="fine">Some scams are just a picture. A model that reads pictures also gets those inside messages with hardly any text. There is nothing to set: aimilter finds out what the model can do, and <code>aimilter check</code> shows it. Pictures on the web are never fetched.</p>
     </div>
   </section>
 
@@ -318,7 +320,7 @@ milter_default_action = accept</code></pre></div>
       <h2>Before you rely on it</h2>
       <div class="facts">
         <div><h3>It is new</h3><p>So far it has been tested with real Postfix and Sendmail servers, but only with simulated mail and a simulated model. Start in dry-run mode until you have seen it work with yours.</p></div>
-        <div><h3>It is not a virus scanner</h3><p>It recognises risky types of attachments, not malware. It cannot look into RAR and 7z archives; they only get points.</p></div>
+        <div><h3>It is not a virus scanner</h3><p>It recognises risky types of attachments, not malware. It cannot look into RAR and 7z archives; they only get points. It does not decode QR codes.</p></div>
         <div><h3>The limits are a start</h3><p>The default points have not been proven on your mail. Use <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/tuning.md">the tuning guide</a>.</p></div>
       </div>
     </div>

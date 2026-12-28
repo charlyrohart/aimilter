@@ -493,6 +493,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
             auth = ?verdict.auth.header(&hostname).replace("\n\t", " "),
             model = ?verdict.opinion,
             answer_reused = verdict.answer_reused,
+            pictures = verdict.pictures,
+            pictures_read = verdict.pictures_read,
+            pictures_error = ?verdict.pictures_error,
             past = ?verdict.past,
             "details"
         );

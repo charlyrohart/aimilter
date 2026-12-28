@@ -23,7 +23,7 @@ use crate::session::{Session, Settings};
 use crate::store::Store;
 
 /// Time given to messages being checked when the service stops.
-const DRAIN: Duration = Duration::from_secs(20);
+const DRAIN: Duration = Duration::from_secs(35);
 
 enum Listener {
     Unix(UnixListener, PathBuf),

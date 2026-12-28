@@ -103,11 +103,12 @@ pub fn now() -> i64 {
 }
 
 /// Hash of the parts, which cannot run into each other.
-pub fn key(parts: &[&str]) -> Key {
+pub fn key(parts: &[impl AsRef<[u8]>]) -> Key {
     let mut hash = Sha256::new();
     for part in parts {
+        let part = part.as_ref();
         hash.update((part.len() as u64).to_be_bytes());
-        hash.update(part.as_bytes());
+        hash.update(part);
     }
     let mut key = Key::default();
     key.copy_from_slice(&hash.finalize()[..16]);

@@ -14,6 +14,7 @@ pub mod html;
 pub mod links;
 pub mod llm;
 pub mod logging;
+pub mod pictures;
 pub mod proto;
 pub mod server;
 pub mod session;

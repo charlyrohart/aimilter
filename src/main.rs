@@ -114,18 +114,22 @@ async fn main_inner(cli: Cli) -> Result<()> {
                 });
             }
             let started = std::time::Instant::now();
-            let opinion = engine
+            let answer = engine
                 .llm()
-                .ask(|_| "Subject: Meeting\n\nHello, can we move our meeting to 3 pm tomorrow?".into())
+                .ask(&[], |_| "Subject: Meeting\n\nHello, can we move our meeting to 3 pm tomorrow?".into())
                 .await
                 .with_context(|| format!("model {target}"))?;
             println!("model: ok, {target} answered in {} ms", started.elapsed().as_millis());
-            println!("a harmless test message is legitimate with probability {:.2}", opinion.legitimate);
+            println!("a harmless test message is legitimate with probability {:.2}", answer.opinion.legitimate);
+            match engine.llm().check_pictures().await {
+                Ok(()) => println!("model: ok, it reads pictures"),
+                Err(error) => println!("model: ok, but pictures are not read, only text: {error:#}"),
+            }
 
             // Models have room for different lengths.
             let (full, used) = (Cell::new(0), Cell::new(0));
             let started = std::time::Instant::now();
-            let answer = engine.llm().ask(|length| {
+            let answer = engine.llm().ask(&[], |length| {
                 full.set(full.get().max(length));
                 used.set(length);
                 long_text(length)
@@ -176,6 +180,10 @@ async fn main_inner(cli: Cli) -> Result<()> {
                 ),
                 (None, Some(error)) => println!("model:    failed: {error}"),
                 (None, None) => println!("model:    not asked, the other findings are sufficient"),
+            }
+            if verdict.opinion.is_some() && verdict.pictures > 0 {
+                let error = verdict.pictures_error.as_ref().map_or(String::new(), |error| format!(": {error}"));
+                println!("pictures: {} of {} read by the model{error}", verdict.pictures_read, verdict.pictures);
             }
             Ok(())
         }

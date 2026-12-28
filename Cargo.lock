@@ -13,6 +13,7 @@ name = "aimilter"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "base64",
  "clap",
  "flate2",
  "html5gum",
@@ -21,6 +22,7 @@ dependencies = [
  "mail-auth",
  "mail-parser",
  "nix",
+ "percent-encoding",
  "psl",
  "reqwest",
  "rusqlite",

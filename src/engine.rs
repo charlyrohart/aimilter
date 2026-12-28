@@ -13,7 +13,8 @@ use crate::config::{Actions, Config, OnFailure, Scores};
 use crate::content::Content;
 use crate::history::{History, Past};
 use crate::links::Links;
-use crate::llm::{Llm, Opinion};
+use crate::llm::{Answer, Llm, Opinion};
+use crate::pictures::Picture;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
@@ -52,6 +53,12 @@ pub struct Verdict {
     pub model_time: Duration,
     /// The model was asked the same not long ago, and not again.
     pub answer_reused: bool,
+    /// Pictures the model was asked to look at.
+    pub pictures: usize,
+    /// How many of them its answer includes.
+    pub pictures_read: usize,
+    /// Why not all of them.
+    pub pictures_error: Option<String>,
     /// `None` without a database.
     pub past: Option<Past>,
 }
@@ -130,12 +137,19 @@ impl Engine {
         let (result, answer_reused) = if certain {
             (None, false)
         } else {
-            let (result, reused) = self.ask(|max_text| content.describe(&auth, past.as_ref(), max_text)).await;
+            let describe = |max_text| content.describe(&auth, past.as_ref(), max_text);
+            let (result, reused) = self.ask(&content.pictures, describe).await;
             (Some(result), reused)
         };
         let model_time = started.elapsed();
+        let pictures = if certain { 0 } else { content.pictures.len() };
+        let (mut pictures_read, mut pictures_error) = (0, None);
         let (opinion, model_error) = match result {
-            Some(Ok(opinion)) => (Some(opinion), None),
+            Some(Ok(answer)) => {
+                pictures_read = answer.pictures_read;
+                pictures_error = answer.pictures_error.map(|error| format!("{error:#}"));
+                (Some(answer.opinion), None)
+            }
             Some(Err(error)) => (None, Some(format!("{error:#}"))),
             None => (None, None),
         };
@@ -156,21 +170,36 @@ impl Engine {
             action = Action::Tempfail;
         }
         let findings = evidence.findings;
-        Verdict { action, score, findings, auth, opinion, model_error, model_time, answer_reused, past }
+        Verdict {
+            action,
+            score,
+            findings,
+            auth,
+            opinion,
+            model_error,
+            model_time,
+            answer_reused,
+            pictures,
+            pictures_read,
+            pictures_error,
+            past,
+        }
     }
 
     /// The answer of the model, and whether it is one given before: a message
     /// that was greylisted comes back unchanged. What is known about the
     /// sender is part of the question, so a new fact means a new answer.
-    async fn ask(&self, describe: impl Fn(usize) -> String) -> (Result<Opinion>, bool) {
-        let Some(history) = &self.history else { return (self.llm.ask(describe).await, false) };
-        let question = self.llm.key(&describe(self.llm.max_text()));
+    async fn ask(&self, pictures: &[Picture], describe: impl Fn(usize) -> String) -> (Result<Answer>, bool) {
+        let Some(history) = &self.history else { return (self.llm.ask(pictures, describe).await, false) };
+        let question = self.llm.key(&describe(self.llm.max_text()), pictures);
         if let Some(opinion) = history.answer(question).await {
-            return (Ok(opinion), true);
+            return (Ok(Answer { opinion, pictures_read: 0, pictures_error: None }), true);
         }
-        let result = self.llm.ask(describe).await;
-        if let Ok(opinion) = &result {
-            history.keep_answer(question, *opinion).await;
+        let result = self.llm.ask(pictures, describe).await;
+        if let Ok(answer) = &result
+            && answer.is_final()
+        {
+            history.keep_answer(question, answer.opinion).await;
         }
         (result, false)
     }

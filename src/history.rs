@@ -222,7 +222,7 @@ impl History {
         let contacts: Vec<Key> =
             recipients.iter().filter(|to| **to != author).map(|to| store::key(&[&author, to])).collect();
         let sent: Vec<Key> =
-            id.iter().flat_map(|id| domains.iter().map(|domain| store::key(&[id, &author, domain]))).collect();
+            id.iter().flat_map(|id| domains.iter().map(|domain| store::key(&[id, author.as_str(), domain]))).collect();
         let work = self.store.run(move |db| {
             let expires = store::now() + KEEP;
             let mut contact = db.prepare_cached(

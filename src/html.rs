@@ -7,10 +7,11 @@
 use html5gum::{SpanBound, StartTag, State, Token, Tokenizer};
 
 use crate::links::web_url;
+use crate::pictures::{self, Shown};
 
 /// Deeper elements are read as part of the last one that fits.
 const MAX_DEPTH: usize = 200;
-/// Size in pixels assumed for a picture that does not state it.
+/// Side in pixels assumed for a picture from the web that does not state it.
 const UNKNOWN_SIZE: f64 = 1000.0;
 /// Elements without an end tag.
 const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"];
@@ -40,6 +41,8 @@ pub struct Page {
     pub base: Option<String>,
     /// Square pixels of pictures loaded from the web.
     pub picture_area: f64,
+    /// Pictures from inside the message.
+    pub pictures: Vec<Shown>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -165,8 +168,11 @@ impl Page {
                 let style = style.with(name, tag);
                 if style.is_shown() {
                     self.show(*link);
-                    if attribute(tag, "src").is_some_and(|source| web_url(&source, None).is_some()) {
-                        self.picture_area += picture_area(tag);
+                    let source = attribute(tag, "src").unwrap_or_default();
+                    if pictures::is_inside(&source) {
+                        self.pictures.push(Shown { source, area: picture_area(tag) });
+                    } else if web_url(&source, None).is_some() {
+                        self.picture_area += picture_area(tag).unwrap_or(UNKNOWN_SIZE * UNKNOWN_SIZE);
                     }
                 }
             }
@@ -260,9 +266,9 @@ fn size(value: &str) -> Option<(f64, &str)> {
     Some((value[..end].parse().ok()?, &value[end..]))
 }
 
-/// Square pixels of a picture. If only one side is known, it is taken for a
+/// Square pixels of a picture, if given. If only one side is, it is taken for a
 /// square.
-fn picture_area<S: SpanBound>(tag: &StartTag<S>) -> f64 {
+fn picture_area<S: SpanBound>(tag: &StartTag<S>) -> Option<f64> {
     let styles = properties(tag);
     let side = |name: &str| {
         let style = styles.iter().find(|(property, _)| property == name).map(|(_, value)| value.clone());
@@ -270,8 +276,8 @@ fn picture_area<S: SpanBound>(tag: &StartTag<S>) -> f64 {
         size(value.trim()).filter(|(_, unit)| matches!(*unit, "" | "px")).map(|(number, _)| number)
     };
     let (width, height) = (side("width"), side("height"));
-    let known = width.or(height).unwrap_or(UNKNOWN_SIZE);
-    width.unwrap_or(known) * height.unwrap_or(known)
+    let known = width.or(height)?;
+    Some(width.unwrap_or(known) * height.unwrap_or(known))
 }
 
 #[cfg(test)]
@@ -367,6 +373,9 @@ mod tests {
         assert_eq!(area("height=60"), 3600.0);
         assert_eq!(area("width='100%'"), 1_000_000.0);
         assert_eq!(area("style='display:none'"), 0.0);
+        let inside = |html: &str| Page::read(html).pictures.into_iter().map(|shown| (shown.source, shown.area)).collect::<Vec<_>>();
+        assert_eq!(inside("<img src='cid:a'><img width=20 src='data:,x'>"), [("cid:a".into(), None), ("data:,x".into(), Some(400.0))]);
+        assert_eq!(inside("<img src='cid:a' style='display:none'><div hidden><img src='cid:b'></div><img><img src='https://a.net/1'>"), []);
         assert_eq!(Page::read("<img src='cid:photo'>").picture_area, 0.0);
     }
 

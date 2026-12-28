@@ -45,6 +45,9 @@ the answer of the model, and mail that was not checked.
 | `server answered 404` | The model is not installed, or the server does not offer `/v1/systemone`. Ollama needs version 0.35 or later. |
 | `server answered 401` or `403` | `api_key` is missing or wrong. |
 | `TOO LITTLE ROOM` in `aimilter check` | The context or the batch size of the model is too small for long messages, so it only sees part of them. The next line shows the reason the server gave. See [installation](installation.md#1-prepare-the-model). |
+| `pictures are not read` in `aimilter check` | Nothing is wrong: this model judges text only, as the recommended one does. If it should read pictures, the reason is at the end of the line. |
+| `the server ignores pictures` | It answers as if there were none, so only text is judged. Another server may show them to this model. |
+| `no pictures are shown to the model for 5 minutes` | The server failed with a small test picture. The rest of the line shows the reason. Text is still judged. |
 | `server answered 400` | The model refuses even a short text. The log shows the reason it gave. |
 | `unexpected answer` | The server answers in another format, for example because `name` is not a decision model. |
 | `paused after repeated failures` | The model failed five times in a row. Look for the first error above it. |
@@ -135,5 +138,8 @@ it. See [tuning](tuning.md).
 - Is `dry_run = true` set? Then aimilter only watches.
 - Does `sudo aimilter check` show a working model? Without it, most spam is not
   recognised.
+- Is the message just a picture? The recommended model reads text only. See
+  [which models read pictures](../README.md#recommended-model). `sudo aimilter scan`
+  shows whether the model read the picture of a message, and why not.
 - Enable one or two blocklists.
 - [Calibrate](tuning.md) with your own mail.
