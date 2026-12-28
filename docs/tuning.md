@@ -37,6 +37,11 @@ aimilter uses the results stored in the messages when they arrived. That avoids
 the problem and does not ask the model again, but it ignores later changes to the
 points.
 
+Mail that is checked again is judged without what aimilter
+[remembers](how-it-works.md#what-aimilter-remembers) about its sender: `calibrate`
+does not use the database, and the people your users wrote to back then may be
+forgotten by now. Only `--recorded` includes the `history.` findings.
+
 ## Change the points
 
 The files in `/etc/aimilter/scores/` set how much each finding counts:
@@ -48,6 +53,7 @@ The files in `/etc/aimilter/scores/` set how much each finding counts:
 | `links.conf` | Web links |
 | `files.conf` | Attached files |
 | `model.conf` | Answers of the model |
+| `history.conf` | What earlier mail shows about the sender; these points are taken off |
 
 Change a number, or set it to `0.0` to switch the finding off, then restart the
 service. A missing line means the default.
@@ -73,10 +79,12 @@ Mail from unknown senders that reaches the `greylist` threshold is refused with
 "try again later". Mail servers keep such a message and try again by themselves,
 usually within minutes. Many spam programs do not, and blocklists get time to
 notice the others. After five minutes the retry is accepted, and the sender is
-known to these recipients for 35 days.
+known to these recipients for 30 days.
 
-Known senders are kept in memory only. After a restart of the service, they are
-asked to wait once more.
+Known senders are kept in the database. Without `db_file`, they are asked to wait
+once more after a restart of the service.
+
+The model is not asked again about a message that comes back unchanged.
 
 - Greylisting does not stop spam sent through real mail servers. It arrives a few
   minutes later, marked if it reaches `mark_as_spam`.

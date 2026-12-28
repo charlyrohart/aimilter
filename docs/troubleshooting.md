@@ -57,12 +57,50 @@ the answer of the model, and mail that was not checked.
 | `its test entry is missing` | The same, or the zone is wrong. |
 | `lists everything` | The list has probably been abandoned. Disable it. |
 
+## Nothing is remembered
+
+The log says `started ... database=None`, and before that why:
+
+- No `db_file` in `/etc/aimilter/aimilter.conf`. After an update from a version
+  without the database, add `db_file = "/var/lib/aimilter/db.sqlite"` above the
+  first section and restart the service.
+- `cannot use the database ...`: the folder and the file must belong to the user
+  `aimilter`: `sudo chown -R aimilter: /var/lib/aimilter`. If the folder is
+  missing, create it and restart the service:
+  `sudo install -d -o aimilter -g aimilter -m 750 /var/lib/aimilter`
+- You set `db_file` to another directory than `/var/lib/aimilter`: the service
+  may not write there. Run `sudo systemctl edit aimilter` and add:
+
+      [Service]
+      ReadWritePaths=/the/directory
+
+`database not used: ...` while the service runs means that one message was
+checked without the database. If the disk is slow, that can happen now and then.
+
+Answers to your users get no `history.reply`:
+
+- Your users' mail does not pass through this mail server, or not through
+  aimilter. With `log_level = "debug"`, the log says `not checked: sent by a
+  user` for every message that does.
+- The sender's address is not proven: `Authentication-Results` in the message
+  shows neither `dmarc=pass`, nor `dkim=pass` or `spf=pass` for the domain in
+  the From header. Nothing is known about such a sender.
+- The answer comes from another domain than the one your user wrote to.
+- Your user's mail program sends with another address than the one in the From
+  header, or the message had a `List-Id` or `List-Unsubscribe` header or more
+  than 20 recipients. The log then says `noted=false`.
+- The answer also goes to other users of yours who did not get mail from that
+  domain: what is known must hold for every recipient.
+- There is strong evidence against the message, or the model takes it for
+  phishing or a scam. See [how it works](how-it-works.md#historyconf).
+
 ## Mail is not checked
 
 If there is no `X-AIMilter` header and no line in the log:
 
 - The client is in `trusted_networks`, or the user is authenticated. That is
-  intended. With `log_level = "debug"`, the log says so.
+  intended. With `log_level = "debug"`, the log says so. Such mail counts as
+  mail of your users.
 - The mail server does not use aimilter. Look for `milter` in its own log.
 - With the Unix socket, the mail server may not be allowed to use it. Try the
   port instead.

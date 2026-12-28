@@ -2,46 +2,34 @@
 //! servers retry; much spam software does not, and in the meantime its address
 //! may appear on blocklists.
 //!
-//! Senders are remembered in memory only. After a restart they are asked to
-//! wait once more, which costs a real sender a few minutes.
+//! Senders are remembered in the database. Without a database file, they are
+//! asked to wait once more after a restart, which costs a real sender a few
+//! minutes.
 
-use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sha2::{Digest, Sha256};
+use rusqlite::{OptionalExtension, Transaction};
+
+use crate::store::{self, Key, Store};
 
 pub const DELAY: Duration = Duration::from_secs(5 * 60);
 /// A retry must come within a day; after that the sender is unknown again.
-const RETRY_WINDOW: Duration = Duration::from_secs(24 * 3600);
+const RETRY_WINDOW: i64 = 24 * 3600;
 /// Senders that passed are remembered this long after their last message.
-const REMEMBER: Duration = Duration::from_secs(35 * 24 * 3600);
-/// Limits the memory used to a few dozen megabytes.
-const MAX_ENTRIES: usize = 500_000;
-
-struct Entry {
-    first: Instant,
-    last: Instant,
-    passed: bool,
-}
-
-impl Entry {
-    fn expired(&self, now: Instant) -> bool {
-        if self.passed { now > self.last + REMEMBER } else { now > self.first + RETRY_WINDOW }
-    }
-}
+const REMEMBER: i64 = 30 * 24 * 3600;
 
 pub struct Greylist {
     /// Mail scoring less is never delayed.
     threshold: f64,
     delay: Duration,
-    entries: Mutex<HashMap<u128, Entry>>,
+    store: Arc<Store>,
 }
 
 impl Greylist {
-    pub fn new(threshold: f64, delay: Duration) -> Self {
-        Self { threshold, delay, entries: Mutex::default() }
+    pub fn new(threshold: f64, delay: Duration, store: Arc<Store>) -> Self {
+        Self { threshold, delay, store }
     }
 
     pub fn applies_to(&self, score: f64) -> bool {
@@ -49,26 +37,34 @@ impl Greylist {
     }
 
     /// True if the sender should be asked to retry.
-    pub fn must_wait(&self, key: u128) -> bool {
-        self.must_wait_at(key, Instant::now())
+    pub async fn must_wait(&self, key: Key) -> bool {
+        let delay = self.delay.as_millis() as i64;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as i64);
+        let wait = self.store.run(move |db| must_wait_at(db, key, delay, now)).await;
+        // Without a way to remember the sender, a retry could never pass.
+        wait.unwrap_or(false)
     }
+}
 
-    fn must_wait_at(&self, key: u128, now: Instant) -> bool {
-        let mut entries = self.entries.lock().unwrap();
-        if let Some(entry) = entries.get_mut(&key).filter(|entry| !entry.expired(now)) {
-            entry.passed |= now >= entry.first + self.delay;
-            entry.last = now;
-            return !entry.passed;
+/// `delay` and `now` are in milliseconds, for delays shorter than a minute.
+fn must_wait_at(db: &Transaction<'_>, key: Key, delay: i64, now: i64) -> rusqlite::Result<bool> {
+    let seconds = now / 1000;
+    let known: Option<(i64, bool)> = db
+        .prepare_cached("SELECT first, passed FROM greylist WHERE key = ?1 AND expires >= ?2")?
+        .query_row((key, seconds), |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?;
+    match known {
+        Some((first, passed)) if passed || now >= first + delay => {
+            db.prepare_cached("UPDATE greylist SET passed = 1, expires = ?2 WHERE key = ?1")?
+                .execute((key, seconds + REMEMBER))?;
+            Ok(false)
         }
-        if entries.len() >= MAX_ENTRIES {
-            entries.retain(|_, entry| !entry.expired(now));
-            if entries.len() >= MAX_ENTRIES {
-                // Without room to remember the sender, a retry could never pass.
-                return false;
-            }
+        Some(_) => Ok(true),
+        None => {
+            db.prepare_cached("INSERT OR REPLACE INTO greylist (key, first, passed, expires) VALUES (?1, ?2, 0, ?3)")?
+                .execute((key, now, seconds + RETRY_WINDOW))?;
+            Ok(true)
         }
-        entries.insert(key, Entry { first: now, last: now, passed: false });
-        true
     }
 }
 
@@ -77,22 +73,18 @@ impl Greylist {
 ///
 /// `verified_domain` is the sender's domain if SPF passed: large providers
 /// retry from other addresses, which would otherwise look like new senders.
-pub fn key(ip: Option<IpAddr>, verified_domain: Option<&str>, sender: &str, recipients: &[String]) -> u128 {
+pub fn key(ip: Option<IpAddr>, verified_domain: Option<&str>, sender: &str, recipients: &[String]) -> Key {
     let origin = match (verified_domain, ip) {
         (Some(domain), _) => domain.to_lowercase(),
         (None, Some(IpAddr::V4(ip))) => format!("{:?}", &ip.octets()[..3]),
         (None, Some(IpAddr::V6(ip))) => format!("{:?}", &ip.segments()[..4]),
         (None, None) => String::new(),
     };
+    let mut parts = vec![origin, sender.to_lowercase()];
     let mut recipients: Vec<String> = recipients.iter().map(|r| r.to_lowercase()).collect();
     recipients.sort();
-    let mut hash = Sha256::new();
-    for part in [origin, sender.to_lowercase()].iter().chain(&recipients) {
-        hash.update((part.len() as u64).to_be_bytes());
-        hash.update(part.as_bytes());
-    }
-    let digest = hash.finalize();
-    digest[..16].iter().fold(0, |key, byte| key << 8 | u128::from(*byte))
+    parts.extend(recipients);
+    store::key(&parts.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 #[cfg(test)]
@@ -101,15 +93,32 @@ mod tests {
 
     #[test]
     fn retry_passes_after_the_delay_and_is_remembered() {
-        let (list, start) = (Greylist::new(2.0, DELAY), Instant::now());
-        let second = Duration::from_secs(1);
-        assert!(list.must_wait_at(1, start));
-        assert!(list.must_wait_at(1, start + DELAY - second));
-        assert!(!list.must_wait_at(1, start + DELAY));
-        assert!(!list.must_wait_at(1, start + DELAY + REMEMBER));
-        assert!(list.must_wait_at(1, start + DELAY + 2 * REMEMBER + second));
-        assert!(list.must_wait_at(2, start));
-        assert!(list.must_wait_at(2, start + RETRY_WINDOW + second), "too late, counts as new");
+        let store = Store::in_memory();
+        let (delay, second, start) = (DELAY.as_millis() as i64, 1000, 1_800_000_000_000);
+        let (remember, retry_window) = (REMEMBER * 1000, RETRY_WINDOW * 1000);
+        let wait = |name: &str, now: i64| store.transact(|db| must_wait_at(db, store::key(&[name]), delay, now)).unwrap();
+        assert!(wait("a", start));
+        assert!(wait("a", start + delay - second));
+        assert!(!wait("a", start + delay));
+        assert!(!wait("a", start + delay + remember));
+        assert!(wait("a", start + delay + 2 * remember + second));
+        assert!(wait("b", start));
+        assert!(wait("b", start + retry_window + second), "too late, counts as new");
+        assert!(wait("c", start));
+        assert!(!wait("c", start + retry_window), "just in time");
+    }
+
+    #[tokio::test]
+    async fn senders_are_remembered_across_restarts() {
+        let directory = std::env::temp_dir().join(format!("aimilter-unit-{}-greylist", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let path = directory.join("db.sqlite");
+        let list = |delay| Greylist::new(2.0, delay, Store::open(&path).unwrap());
+        assert!(list(Duration::ZERO).must_wait(store::key(&["a"])).await);
+        assert!(!list(Duration::ZERO).must_wait(store::key(&["a"])).await);
+        assert!(!list(DELAY).must_wait(store::key(&["a"])).await, "passed for good");
+        assert!(list(DELAY).must_wait(store::key(&["b"])).await);
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]

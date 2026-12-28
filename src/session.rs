@@ -13,6 +13,8 @@ use tokio::time::{Instant, interval_at, timeout};
 use tracing::{debug, info, warn};
 
 use crate::auth::{Envelope, Outcome, system_hostname};
+use crate::content::Sent;
+use crate::history::MAX_RECIPIENTS;
 use crate::engine::{Action, Engine, Verdict};
 use crate::greylist::{self, Greylist};
 use crate::proto::{self, Client, Command, Reply, actions, flags};
@@ -74,6 +76,9 @@ struct Message {
     /// Beyond `max_message_size` or the memory available.
     truncated: bool,
     memory: Memory,
+    /// Sent by a user. Such mail is not checked, and only the headers that
+    /// say who wrote it are kept.
+    outgoing: bool,
 }
 
 /// Part of the shared memory taken by one message.
@@ -314,11 +319,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
                     Client::Local => true,
                     Client::Unknown => false,
                 };
-                let trusted = self.connection.trusted;
-                if trusted {
+                if self.connection.trusted {
                     debug!(client = ?self.connection.ip, "not checked: trusted network");
                 }
-                self.send(if trusted { Reply::Accept } else { Reply::Continue }).await
+                // Mail that is not checked is still looked at: it shows whom
+                // the users write to.
+                self.send(Reply::Continue).await
             }
             Command::Helo(name) => {
                 self.connection.helo = name;
@@ -328,14 +334,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
                 // The queue ID may already have arrived with this command's macros.
                 let queue_id = std::mem::take(&mut self.message.queue_id);
                 let memory = Memory { used: self.settings.memory.clone(), own: 0 };
-                self.message = Message { sender, queue_id, memory, ..Default::default() };
-                let trusted = self.connection.trusted;
-                self.in_message = !trusted;
-                if trusted {
-                    let (queue_id, sender) = (&self.message.queue_id, &self.message.sender);
-                    debug!(?queue_id, client = ?self.connection.ip, ?sender, "not checked: authenticated user");
-                }
-                self.send(if trusted { Reply::Accept } else { Reply::Continue }).await
+                let outgoing = self.connection.trusted;
+                self.message = Message { sender, queue_id, memory, outgoing, ..Default::default() };
+                self.in_message = true;
+                self.send(Reply::Continue).await
             }
             Command::Rcpt(recipient) => {
                 self.message.recipients.push(recipient);
@@ -343,22 +345,31 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
             }
             Command::Data => self.go_on(flags::NR_DATA).await,
             Command::Header { name, value } => {
-                let mut results = std::mem::take(&mut self.message.results);
-                results.add(&name, &value, self.hostname());
-                self.message.results = results;
-                let leading_space = self.leading_space();
-                self.message.add_header(&name, &value, leading_space, self.settings.max_message_size);
+                let kept = Sent::HEADERS.iter().any(|kept| name.eq_ignore_ascii_case(kept.as_bytes()));
+                if kept || !self.message.outgoing {
+                    let mut results = std::mem::take(&mut self.message.results);
+                    results.add(&name, &value, self.hostname());
+                    self.message.results = results;
+                    let leading_space = self.leading_space();
+                    self.message.add_header(&name, &value, leading_space, self.settings.max_message_size);
+                }
                 self.go_on(flags::NR_HEADER).await
             }
             Command::EndOfHeaders => self.go_on(flags::NR_EOH).await,
             Command::Body(chunk) => {
-                self.message.add_body(&chunk, self.settings.max_message_size);
-                let skip = self.message.truncated && self.protocol & flags::SKIP != 0;
+                if !self.message.outgoing {
+                    self.message.add_body(&chunk, self.settings.max_message_size);
+                }
+                let enough = self.message.outgoing || self.message.truncated;
+                let skip = enough && self.protocol & flags::SKIP != 0;
                 self.send(if skip { Reply::Skip } else { Reply::Continue }).await
             }
             Command::EndOfMessage(chunk) => {
-                self.message.add_body(&chunk, self.settings.max_message_size);
                 self.in_message = false;
+                if self.message.outgoing {
+                    return self.finish_outgoing().await;
+                }
+                self.message.add_body(&chunk, self.settings.max_message_size);
                 self.finish().await
             }
             Command::Abort => {
@@ -377,6 +388,33 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
         }
     }
 
+    /// Mail from a user: accepted as it is, once it is known whom it went to.
+    ///
+    /// It counts only if the user wrote it under the address it was sent
+    /// from. A mailbox that passes its mail on sends what strangers wrote,
+    /// and a From header alone is the word of whoever submits the message:
+    /// the mail server can hold the sender address to the login, not the
+    /// header.
+    async fn finish_outgoing(&mut self) -> io::Result<()> {
+        let message = std::mem::take(&mut self.message);
+        let sent = Sent::read(&message.raw);
+        let sender = message.sender.trim();
+        let own = !sender.is_empty() && sent.from.as_deref().is_some_and(|from| from.trim().eq_ignore_ascii_case(sender));
+        let noted = own && !sent.automatic && message.recipients.len() <= MAX_RECIPIENTS;
+        if let Some(history) = self.engine.history().filter(|_| noted) {
+            history.record_outgoing(sender, &message.recipients, sent.id.as_deref()).await;
+        }
+        debug!(
+            queue_id = ?message.queue_id,
+            client = ?self.connection.ip,
+            sender = ?message.sender,
+            recipients = message.recipients.len(),
+            noted,
+            "not checked: sent by a user"
+        );
+        self.send(Reply::Accept).await
+    }
+
     async fn finish(&mut self) -> io::Result<()> {
         let message = std::mem::take(&mut self.message);
         let hostname = self.hostname().to_owned();
@@ -388,6 +426,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
             ip: self.connection.ip,
             helo: &self.connection.helo,
             sender: &message.sender,
+            recipients: &message.recipients,
             hostname: &hostname,
         };
 
@@ -410,9 +449,23 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
         {
             let verified = (verdict.auth.spf == Some(Outcome::Pass)).then_some(verdict.auth.envelope_domain.as_str());
             let key = greylist::key(self.connection.ip, verified, &message.sender, &message.recipients);
-            if greylist.must_wait(key) {
+            if greylist.must_wait(key).await {
                 verdict.action = Action::Greylist;
             }
+        }
+
+        // Counted once its fate is decided, and only if the model had its say:
+        // while it is down, more gets through than should.
+        let good = match verdict.action {
+            Action::Accept => Some(true),
+            Action::MarkAsSpam | Action::Reject | Action::Discard => Some(false),
+            // It will come again.
+            Action::Greylist | Action::Tempfail => None,
+        };
+        if let (Some(history), Some(from), Some(good), None) =
+            (engine.history(), verdict.auth.proven_from(), good, &verdict.model_error)
+        {
+            history.record_incoming(from, &message.recipients, good).await;
         }
 
         if let Some(error) = &verdict.model_error {
@@ -439,6 +492,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
             truncated = message.truncated,
             auth = ?verdict.auth.header(&hostname).replace("\n\t", " "),
             model = ?verdict.opinion,
+            answer_reused = verdict.answer_reused,
+            past = ?verdict.past,
             "details"
         );
         let replies = self.replies(&verdict, &message.results, &hostname);

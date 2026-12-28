@@ -3,16 +3,20 @@
 ## What happens to a message
 
 1. **Connection.** Mail from trusted networks and authenticated users is
-   accepted without a check.
+   accepted without a check. It counts as mail of your users, and aimilter notes
+   whom it goes to, see [below](#what-aimilter-remembers).
 2. **Sender.** SPF, DKIM, DMARC, ARC, reverse DNS and the HELO name are checked.
 3. **Blocklists.** If you enabled any, the client's address and the domains in
    the message are looked up.
 4. **Content.** Headers, links and attachments are examined, including files in
    ZIP, gzip and tar archives and in `winmail.dat`, links in attached web pages,
    and attached messages.
-5. **Model.** The model answers two questions, see below. It is not asked if the
+5. **History.** aimilter looks up whether the message answers one of your users,
+   whether the recipient has written to the sender, and what earlier mail of the
+   sender was like.
+6. **Model.** The model answers two questions, see below. It is not asked if the
    findings so far lead to the most severe action whatever it says.
-6. **Decision.** All points are added up, and the action with the highest
+7. **Decision.** All points are added up, and the action with the highest
    threshold reached is applied. From the `greylist` threshold, unknown senders
    are first asked to try again later.
 
@@ -23,17 +27,74 @@ The message is held in memory only. aimilter never stores it. The log has one li
 per message with the sender, the client's address and the findings, but no subject,
 text or recipients. It is deleted after about five weeks.
 
+## What aimilter remembers
+
+A message alone does not show whether the sender is a stranger. So aimilter
+keeps a few facts in the database `/var/lib/aimilter/db.sqlite`:
+
+| What | Learned from | Kept |
+|---|---|---|
+| Whom your users write to | Mail from trusted networks and authenticated users that a user wrote, see below | 6 months after the last message |
+| Which messages your users sent, to recognise the answers | The same | 6 months |
+| Who has written to whom, and how often that mail was accepted or taken for spam | Mail that was checked | 5 to 6 months |
+| Senders that passed greylisting | Mail that was delayed | 30 days after the last message |
+| Answers of the model, so that it is not asked twice about the same message | Mail that was checked | 3 days |
+
+- **No readable data.** Addresses and message IDs are stored as hashes, and no
+  subject or text is stored at all. Nobody can read from the database who
+  writes to whom. Somebody who has the file and guesses two addresses can test
+  whether they exchanged mail.
+- **Nothing is kept for longer.** Every entry has a date after which it is
+  ignored, and it is deleted within the hour. Nothing is older than six months.
+- **Only proven addresses count.** A sender is recognised only if DMARC, a DKIM
+  signature or SPF proves the address in the From header. Anybody can write
+  any address there.
+- **An answer must fit the message.** A message counts as an answer only if it
+  goes to the user who wrote the message it names, and comes from a domain that
+  message went to. The ID alone proves nothing: that of a message to a mailing
+  list is public.
+- **A program does not choose whom to write to.** An absence note to a stranger
+  does not make the stranger known. Automatic mail of your users is left out:
+  absence notes, read receipts, mailings, mail of mailing lists, and mail to
+  more than 20 recipients.
+- **Only what the user wrote counts.** Mail of a user is noted only if the
+  address in its From header is the address it was sent from. A mailbox that
+  forwards its mail sends what strangers wrote, and a From header alone could
+  name a colleague.
+- **What one recipient knows does not help with the others.** A message to
+  several recipients gets points off only for what holds for each of them.
+  Incoming mail to more than 20 recipients is not counted at all.
+- **It never delays mail.** If the database is damaged, full or slow, mail is
+  checked without it. A damaged file is put aside as `db.sqlite.broken` and a new
+  one is started.
+- **It cannot fill the disk.** The file cannot grow beyond 4 GB. When it is
+  full, the entries that would expire first are dropped: first what mail from
+  outside left behind, then what your users' mail showed.
+
+To make aimilter forget everything, stop the service and delete the files
+`/var/lib/aimilter/db.sqlite*`. Without `db_file` in the configuration, the same
+facts are kept in memory until the service stops.
+
+The database belongs to one server. Two mail servers do not share what they know.
+`aimilter scan` and `aimilter calibrate` do not use it.
+
 ## What the model is asked
 
 - **What kind of mail is this?** Legitimate, newsletter, spam, phishing or scam,
   with a probability for each.
 - **Does the text try to influence an automated filter?** A probability.
 
-It sees the results of SPF, DKIM and DMARC, the From, Reply-To and Subject
-headers, names of attachments, the sites that links open, and the text. This is
+It sees the results of SPF, DKIM and DMARC, what aimilter remembers about the
+sender, the From, Reply-To and Subject headers, names of attachments, the sites
+that links open, and the text. This is
 the text people see: the HTML version if there is one. Text that is not displayed
 and the text of attached messages follow separately and are marked as such.
 Invisible characters are removed, and long texts are shortened in the middle.
+
+About the sender it is told, for example, "the recipient has written to this
+sender" or "no earlier message from this sender to the recipient, records go back
+90 days". A request for money reads differently from a stranger than from somebody
+the recipient writes to every week.
 
 A decision model returns only numbers. It cannot be talked into doing anything
 else, but the sender controls the text and can try to look harmless. For that
@@ -107,6 +168,25 @@ These points are multiplied by the probability the model returns.
 | `filter_manipulation` | 2.0 | The text tries to influence an automated filter. |
 | `legitimate_credit` | 1.5 | Taken off if the model considers it legitimate, unless DMARC failed, a blocklist lists it, or `sender.from_invalid`, `links.disguised_by_at_sign`, `links.lookalike_letters` or `files.executable` was found. |
 
+### history.conf
+
+These points are taken off. See [what aimilter remembers](#what-aimilter-remembers).
+
+| Setting | Points | Meaning |
+|---|---|---|
+| `reply` | 2.0 | The message answers one that the recipient sent to the sender's domain. |
+| `correspondent` | 2.0 | The recipient has written to the sender. |
+| `known_sender` | 1.0 | The sender has written to the recipient for at least a week: three accepted messages or more, and at most one in six taken for spam. |
+
+Nothing is taken off if DMARC failed, a blocklist lists the message, or
+`sender.from_invalid`, `links.disguised_by_at_sign`, `links.lookalike_letters` or
+`files.executable` was found. Nothing is taken off either if the model gives
+phishing and scam together a probability of 50 % or more: the account of a known
+sender may have been taken over, and such mail comes as an answer to a real
+message.
+
+A sender that is not known loses nothing: most first messages are honest.
+
 Temporary DNS errors never cost points.
 
 ## What leaves your server
@@ -126,6 +206,8 @@ Nothing else is sent anywhere.
 | Model does not answer | Decision without the model, or temporary refusal if you set `on_failure = "tempfail"`. After five failures in a row, the model is left alone for 30 seconds. |
 | Model has no room for a long text | It is asked again with a shorter one. `aimilter check` shows this. |
 | DNS does not answer | The check is skipped after 8 seconds; the others still count |
+| Database fails or does not answer within 2 seconds | Mail is checked without it, with a warning in the log at most once a minute. After a missing answer it is left alone for a minute. |
+| Database is full | The entries that would expire first are dropped, with a warning in the log. The message that found it full is checked without it. |
 | Blocklist refuses queries or lists everything | It is ignored, with a warning in the log at most once an hour |
 | aimilter is not running | Your mail server decides, see [installation](installation.md) |
 | aimilter is stopped | Messages being checked get up to 20 seconds to finish |
@@ -140,3 +222,5 @@ Nothing else is sent anywhere.
   in a style sheet. Such text counts as visible.
 - The result of ARC is noted but does not change the score.
 - It does not limit how much mail a client may send.
+- It knows whom your users write to only if their mail passes through the same
+  mail server, and only from the day the database was created.

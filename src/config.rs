@@ -22,6 +22,8 @@ pub struct Config {
     pub dns_server: Option<SocketAddr>,
     /// Without it, the log goes to standard error.
     pub log_file: Option<PathBuf>,
+    /// Without it, what aimilter remembers is lost when the service stops.
+    pub db_file: Option<PathBuf>,
     #[serde(default)]
     pub log_level: LogLevel,
     pub milter: Milter,
@@ -244,6 +246,13 @@ scores! {
         // Taken off for legitimate mail, unless there is strong evidence against it.
         legitimate_credit = 1.5,
     }
+    // All of these are taken off, unless there is strong evidence against the
+    // message or the model takes it for fraud.
+    history: HistoryScores {
+        reply = 2.0,
+        correspondent = 2.0,
+        known_sender = 1.0,
+    }
 }
 
 impl Scores {
@@ -348,6 +357,7 @@ impl Config {
     fn validate(&self) -> Result<()> {
         // The service does not run in the directory of the configuration.
         ensure!(self.log_file.as_ref().is_none_or(|file| file.is_absolute()), "log_file must start with /");
+        ensure!(self.db_file.as_ref().is_none_or(|file| file.is_absolute()), "db_file must start with /");
         ensure!(!self.milter.listen.is_empty(), "milter.listen is empty");
         ensure!(self.milter.max_message_size >= 65_536, "milter.max_message_size must be at least 65536");
         if !(self.model.url.starts_with("http://") || self.model.url.starts_with("https://")) {

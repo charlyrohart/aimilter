@@ -26,6 +26,13 @@ Only log what would be done and add an X\-AIMilter header.
 .BR trusted_networks " ([\(dq127.0.0.0/8\(dq, \(dq::1/128\(dq])"
 Networks whose mail is not checked.
 Mail of authenticated users never is.
+Such mail counts as mail of your users: the people it goes to are known when they
+write back, see
+.B db_file
+below.
+A message counts if the address in its From header is the one it was sent from.
+Automatic mail, such as absence notes, read receipts, mailings and mail to more
+than 20 recipients, is left out.
 .TP
 .B dns_server
 Address and port of the DNS server to use, for example \(dq127.0.0.1:53\(dq.
@@ -49,6 +56,35 @@ only; for another directory, add it to
 .B ReadWritePaths
 with
 .BR "systemctl edit aimilter" .
+.TP
+.B db_file
+Database in which the service keeps what it knows about senders: whom your users
+write to, which messages they sent, who has written to whom before, which senders
+passed greylisting, and recent answers of the model.
+Addresses and message IDs are stored as hashes, and no text of messages is stored.
+Nothing is kept for longer than six months.
+The packages set it to
+.IR /var/lib/aimilter/db.sqlite .
+.IP
+Without this setting, or if the file cannot be used, all this is kept in memory
+and forgotten when the service stops.
+A damaged file is renamed to end in
+.I .broken
+and replaced by an empty one.
+The file cannot grow beyond 4 GB: when it is full, the entries that would expire
+first are dropped.
+.IP
+The directory must belong to the user
+.BR aimilter ;
+the packages create it.
+The service may write in
+.I /var/lib/aimilter
+only; for another directory, add it to
+.B ReadWritePaths
+with
+.BR "systemctl edit aimilter" .
+To forget everything, stop the service and delete the file and those next to it
+whose names begin the same.
 .TP
 .BR log_level " (\(dqinfo\(dq)"
 .B error
@@ -139,9 +175,10 @@ A retry is accepted after 5 minutes.
 Mail servers do so by themselves; many spam programs do not.
 The retry is delivered, with the header if the score reaches
 .BR mark_as_spam .
-A sender that passed is not delayed again for 35 days when writing to the same
+A sender that passed is not delayed again for 30 days when writing to the same
 recipients.
-This is kept in memory and forgotten when the service restarts.
+This is kept in the database, see
+.BR db_file .
 This also applies to mail that reaches
 .BR mark_as_spam ,
 whichever of the two thresholds is higher.
@@ -259,6 +296,25 @@ The text tries to influence an automated filter.
 .TP
 .BR legitimate_credit " (1.5)"
 Taken off if the model considers it legitimate, unless DMARC failed, a blocklist lists it, or sender.from_invalid, links.disguised_by_at_sign, links.lookalike_letters or files.executable was found.
+.SS history.conf
+These points are taken off, for what the database shows about the sender.
+Nothing is taken off if DMARC failed, a blocklist lists the message, or
+sender.from_invalid, links.disguised_by_at_sign, links.lookalike_letters or
+files.executable was found, nor if the model gives phishing and scam together a
+probability of 50 % or more: the account of a known sender may have been taken
+over.
+A sender counts only if DMARC, a DKIM signature or SPF proves the address in the
+From header.
+.TP
+.BR reply " (2.0)"
+The message answers one that the recipient sent to the sender's domain.
+.TP
+.BR correspondent " (2.0)"
+The recipient has written to the sender.
+.TP
+.BR known_sender " (1.0)"
+The sender has written to the recipient for at least a week: three accepted
+messages or more, and at most one in six taken for spam.
 .SH BLOCKLISTS
 Every file ending in
 .I .conf

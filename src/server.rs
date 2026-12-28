@@ -12,13 +12,15 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, UnixListener, UnixStream};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::account::Account;
 use crate::config::{Config, Listen, Milter};
 use crate::engine::Engine;
 use crate::greylist::Greylist;
+use crate::history::History;
 use crate::session::{Session, Settings};
+use crate::store::Store;
 
 /// Time given to messages being checked when the service stops.
 const DRAIN: Duration = Duration::from_secs(20);
@@ -54,6 +56,7 @@ pub struct Server {
     listeners: Vec<Listener>,
     engine: Arc<Engine>,
     settings: Arc<Settings>,
+    store: Arc<Store>,
 }
 
 impl Server {
@@ -65,14 +68,21 @@ impl Server {
                     .with_context(|| format!("cannot set permissions of {}", path.display()))?;
             }
         }
+        let store = open_store(config.db_file.as_deref());
         let settings = Arc::new(Settings {
-            greylist: config.actions.greylist.map(|from| Greylist::new(from, config.greylist_delay)),
+            greylist: config.actions.greylist.map(|from| Greylist::new(from, config.greylist_delay, store.clone())),
             dry_run: config.dry_run,
             trusted_networks: config.trusted_networks.clone(),
             max_message_size: config.milter.max_message_size,
             memory: Default::default(),
         });
-        Ok(Self { listeners, engine: Arc::new(Engine::new(config)?), settings })
+        let history = Arc::new(History::new(store.clone()));
+        Ok(Self { listeners, engine: Arc::new(Engine::new(config, Some(history))?), settings, store })
+    }
+
+    /// The file that keeps what is remembered, if one is in use.
+    pub fn database(&self) -> Option<&Path> {
+        self.store.path()
     }
 
     /// Address of the first TCP socket, useful when the port was chosen by the system.
@@ -85,13 +95,24 @@ impl Server {
 
     /// Serves until `stop` becomes true, then lets current messages finish.
     pub async fn run(self, stop: watch::Receiver<bool>) {
+        let cleaning = tokio::spawn(self.store.keep_clean());
         let mut accepting = JoinSet::new();
         for listener in self.listeners {
             let (engine, settings, stop) = (self.engine.clone(), self.settings.clone(), stop.clone());
             accepting.spawn(serve(listener, engine, settings, stop));
         }
         while accepting.join_next().await.is_some() {}
+        cleaning.abort();
     }
+}
+
+/// A database that cannot be used is no reason to leave mail unchecked.
+fn open_store(path: Option<&Path>) -> Arc<Store> {
+    let Some(path) = path else { return Store::in_memory() };
+    Store::open(path).unwrap_or_else(|error| {
+        warn!("{error:#}; nothing is kept when the service stops");
+        Store::in_memory()
+    })
 }
 
 async fn serve(listener: Listener, engine: Arc<Engine>, settings: Arc<Settings>, mut stop: watch::Receiver<bool>) {

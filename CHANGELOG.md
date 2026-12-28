@@ -1,5 +1,26 @@
 # Changes
 
+## Unreleased
+
+- A database, `/var/lib/aimilter/db.sqlite`, keeps what aimilter knows about
+  senders. Addresses are stored as hashes, no text is stored, and everything is
+  deleted after six months at most. Set `db_file` in `aimilter.conf` to use it:
+  after an update, add `db_file = "/var/lib/aimilter/db.sqlite"` above the first
+  section. Without it, the same is kept in memory until the service stops.
+- The log is now `/var/log/aimilter/aimilter.log`, and the service may write
+  only in the folders `/var/log/aimilter` and `/var/lib/aimilter`. After an
+  update, change `log_file` in `aimilter.conf`: with the old path, the log goes
+  to the systemd journal.
+- Mail from trusted networks and authenticated users is still not checked, but
+  aimilter now notes whom it goes to.
+- New findings in `scores/history.conf`, all taking points off: the message
+  answers one of your users, the recipient has written to the sender, or the
+  sender has written before.
+- The model is told what is known about the sender.
+- The model is not asked again about a message that comes back after greylisting.
+- Senders that passed greylisting are remembered across restarts, for 30 days
+  instead of 35.
+
 ## 1.0.0
 
 First release.

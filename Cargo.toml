@@ -18,6 +18,7 @@ mail-parser = "1.1"
 nix = { version = "0.32", features = ["user"] }
 psl = "2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -26,6 +27,10 @@ toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["chrono", "fmt"] }
 url = "2"
+
+# No debug information: with it, target/debug takes several gigabytes.
+[profile.dev]
+debug = false
 
 [profile.release]
 lto = "thin"
@@ -71,6 +76,7 @@ conf-files = [
     "/etc/aimilter/blocklists/uceprotect.conf",
     "/etc/aimilter/blocklists/uribl.conf",
     "/etc/aimilter/scores/files.conf",
+    "/etc/aimilter/scores/history.conf",
     "/etc/aimilter/scores/links.conf",
     "/etc/aimilter/scores/message.conf",
     "/etc/aimilter/scores/model.conf",

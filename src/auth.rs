@@ -86,6 +86,8 @@ pub struct Envelope<'a> {
     pub ip: Option<IpAddr>,
     pub helo: &'a str,
     pub sender: &'a str,
+    /// Empty if they are not known, as for a message read from a file.
+    pub recipients: &'a [String],
     pub hostname: &'a str,
 }
 
@@ -326,6 +328,16 @@ impl AuthResults {
             || !self.from_ambiguous && from.is_some() && self.dkim_domains.iter().any(|d| registrable(d) == from)
     }
 
+    /// The address in the From header, if the message proves to come from it:
+    /// as above, or because SPF passed for its domain. A domain without a
+    /// DMARC record is no less known for that.
+    pub fn proven_from(&self) -> Option<&str> {
+        let domain = |name: &str| registrable(name).filter(|_| !self.from_ambiguous);
+        let from = self.from.rsplit_once('@').and_then(|(_, name)| domain(name))?;
+        let by_spf = self.spf == Some(Outcome::Pass) && domain(&self.envelope_domain).as_ref() == Some(&from);
+        (self.from_verified() || by_spf).then_some(self.from.as_str())
+    }
+
     /// Value of the Authentication-Results header.
     pub fn header(&self, hostname: &str) -> String {
         let mut out = token(hostname);
@@ -367,5 +379,28 @@ mod tests {
         assert!(!header.contains('\r'));
         assert!(header.contains("smtp.mailfrom=evil.exampledmarc=passX-Spam-Flag:NO;"));
         assert_eq!(header.matches(";\n\tdmarc=").count(), 1);
+    }
+
+    #[test]
+    fn the_from_address_is_proven_by_a_signature_or_by_spf() {
+        let address = "joe@mail.b.example";
+        let from = Some(address);
+        let auth = |spf, envelope: &str, signed: &[&str]| AuthResults {
+            spf: Some(spf),
+            envelope_domain: envelope.into(),
+            dkim_domains: signed.iter().map(|domain| domain.to_string()).collect(),
+            from: address.into(),
+            ..Default::default()
+        };
+        assert_eq!(auth(Outcome::Pass, "bounces.b.example", &[]).proven_from(), from);
+        assert_eq!(auth(Outcome::Pass, "evil.example", &[]).proven_from(), None, "SPF of another domain");
+        assert_eq!(auth(Outcome::SoftFail, "b.example", &[]).proven_from(), None);
+        assert_eq!(auth(Outcome::Fail, "evil.example", &["b.example"]).proven_from(), from);
+        assert_eq!(auth(Outcome::Fail, "evil.example", &["evil.example"]).proven_from(), None);
+        let dmarc = AuthResults { dmarc: Outcome::Pass, ..auth(Outcome::Fail, "evil.example", &[]) };
+        assert_eq!(dmarc.proven_from(), from);
+        let ambiguous = AuthResults { from_ambiguous: true, ..auth(Outcome::Pass, "b.example", &["b.example"]) };
+        assert_eq!(ambiguous.proven_from(), None);
+        assert_eq!(AuthResults { spf: Some(Outcome::Pass), ..Default::default() }.proven_from(), None);
     }
 }

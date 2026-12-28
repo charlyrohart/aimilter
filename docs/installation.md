@@ -149,6 +149,22 @@ With the default settings:
 No mail is put aside where nobody sees it. aimilter does not store messages: while
 a sender waits, the message stays on their server.
 
+## Mail of your users
+
+Mail from `trusted_networks` and from authenticated users is not checked. aimilter
+notes whom it goes to, so that answers and mail from these people are less easily
+taken for spam. See [what aimilter remembers](how-it-works.md#what-aimilter-remembers).
+
+This works if your users send their mail through the same mail server. In
+Postfix, `smtpd_milters` in `main.cf` also applies to the submission service on
+port 587, unless `master.cf` sets another value for it there.
+
+A message is noted for the address it was sent from, and only if the From header
+names the same address. Whether a user may send under the address of another one
+is for the mail server to decide: aimilter cannot tell. If your users do not all
+trust each other, let the mail server refuse that, in Postfix with
+`reject_sender_login_mismatch` and `smtpd_sender_login_maps`.
+
 ## Sorting marked mail into a folder
 
 Messages that reach `mark_as_spam` have the header `X-Spam-Flag: YES`. With

@@ -81,7 +81,7 @@ pub async fn run(config: Config, options: &Options) -> Result<Report> {
     let hostname = system_hostname();
     // Twice the number of model slots keeps the model busy during DNS lookups.
     let parallel = config.model.max_concurrent * 2;
-    let engine = if options.recorded { None } else { Some(Arc::new(Engine::new(config)?)) };
+    let engine = if options.recorded { None } else { Some(Arc::new(Engine::new(config, None)?)) };
     let mut groups = Vec::new();
     for (label, path) in [("good mail", &options.ham), ("spam", &options.spam)] {
         let messages = find_messages(path, options.limit)?;
@@ -200,7 +200,7 @@ async fn check(
                 }
                 let Some(origin) = origin(&raw, &trusted) else { return Outcome::Unchecked };
                 let envelope =
-                    Envelope { ip: origin.ip, helo: &origin.helo, sender: &origin.sender, hostname: &hostname };
+                    Envelope { ip: origin.ip, helo: &origin.helo, sender: &origin.sender, recipients: &[], hostname: &hostname };
                 let verdict = engine.evaluate_fully(&raw, &envelope).await;
                 match verdict.model_error {
                     Some(error) => Outcome::Failed(error),

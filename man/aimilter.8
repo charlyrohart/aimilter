@@ -47,6 +47,9 @@ The sum decides whether the message is accepted, marked, delayed or
 rejected.
 .PP
 Mail from authenticated users and from trusted networks is not checked.
+It shows whom your users write to.
+This, and what earlier mail of a sender was like, is kept in a database and
+counts when the next message arrives.
 .PP
 To try
 .B aimilter
@@ -180,6 +183,13 @@ Members of the group aimilter may use it.
 .I /var/log/aimilter/aimilter.log
 Log of the service, rotated weekly.
 Errors that prevent a start are also in the systemd journal.
+.TP
+.I /var/lib/aimilter/db.sqlite
+What the service knows about senders, see
+.B db_file
+in
+.BR aimilter.conf (5).
+Only the service uses it; the other commands do not.
 .TP
 .I /usr/share/doc/aimilter
 Guides to installation, tuning and troubleshooting.

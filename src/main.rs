@@ -102,7 +102,7 @@ async fn main_inner(cli: Cli) -> Result<()> {
                 println!("blocklist {}: off", directory.join(&list.name).with_added_extension("conf").display());
             }
             let target = format!("{} at {}", config.model.name, config.model.url);
-            let engine = Engine::new(config)?;
+            let engine = Engine::new(config, None)?;
             for (name, answer) in engine.blocklists().self_test().await {
                 let file = directory.join(&name).with_added_extension("conf");
                 println!("blocklist {}: {}", file.display(), match answer {
@@ -158,8 +158,8 @@ async fn main_inner(cli: Cli) -> Result<()> {
             let raw = with_crlf(&raw);
             let hostname = system_hostname();
             let greylist = config.actions.greylist;
-            let engine = Engine::new(config)?;
-            let envelope = Envelope { ip, helo: &helo, sender: &sender, hostname: &hostname };
+            let engine = Engine::new(config, None)?;
+            let envelope = Envelope { ip, helo: &helo, sender: &sender, recipients: &[], hostname: &hostname };
             let verdict = engine.evaluate(&raw, true, &envelope).await;
             let delayed = matches!(verdict.action, Action::Accept | Action::MarkAsSpam)
                 && greylist.is_some_and(|from| verdict.score >= from);
@@ -236,7 +236,7 @@ async fn run(sockets: Sockets, config: Config) -> Result<()> {
     // Would end the program otherwise. Changed settings need a restart.
     let _hangup = signal(SignalKind::hangup())?;
     let server = Server::new(sockets, config)?;
-    info!(version = env!("CARGO_PKG_VERSION"), dry_run, "started");
+    info!(version = env!("CARGO_PKG_VERSION"), dry_run, database = ?server.database(), "started");
     notify("READY=1");
     tokio::spawn(async move {
         tokio::select! { _ = terminate.recv() => {}, _ = interrupt.recv() => {} }

@@ -6,6 +6,7 @@ use mail_parser::{Message, MessageParser, MessageRef, PartKind};
 
 use crate::attachments::Attachments;
 use crate::auth::AuthResults;
+use crate::history::Past;
 use crate::html::Page;
 use crate::links::{Links, is_ideograph, registrable};
 
@@ -33,6 +34,8 @@ pub struct Content {
     pub date_invalid: bool,
     /// Missing or malformed.
     pub message_id_invalid: bool,
+    /// IDs of the messages this one says it answers, the newest last.
+    pub references: Vec<String>,
     /// Shows pictures from the web and hardly any text.
     pub image_only: bool,
     reply_to: Option<String>,
@@ -61,6 +64,11 @@ impl Content {
             message_id_invalid: !message.message_id().is_some_and(|id| id.contains('@') && !id.contains(char::is_whitespace)),
             ..Default::default()
         };
+        for id in [message.references(), message.in_reply_to()].iter().flatten().flat_map(|list| list.iter()) {
+            if !content.references.iter().any(|known| known == id) {
+                content.references.push(id.to_owned());
+            }
+        }
         let sender = message.from().and_then(|list| list.first());
         let (name, address) = sender.map_or((None, None), |from| (from.name(), from.address()));
         content.from = format!("{} <{}>", field(name), field(address));
@@ -109,13 +117,15 @@ impl Content {
         domains
     }
 
-    /// Model input. Everything after the first line comes from the sender.
-    pub fn describe(&self, auth: &AuthResults, max_text: usize) -> String {
+    /// Model input. Everything after the first two lines comes from the sender.
+    pub fn describe(&self, auth: &AuthResults, past: Option<&Past>, max_text: usize) -> String {
         let mut out = format!(
-            "Sender checks made by our mail server: SPF {}, DKIM {}, DMARC {}\n--- untrusted email starts ---\n",
+            "Sender checks made by our mail server: SPF {}, DKIM {}, DMARC {}\n\
+             Earlier mail seen by our mail server: {}\n--- untrusted email starts ---\n",
             auth.spf.map_or("unknown", |o| o.as_str()),
             if auth.complete { auth.dkim.as_str() } else { "unknown" },
             if auth.complete { auth.dmarc.as_str() } else { "unknown" },
+            past.map_or("no records".to_owned(), Past::describe),
         );
         out += &format!("From: {}\n", self.from);
         if let Some(reply_to) = &self.reply_to {
@@ -146,6 +156,52 @@ impl Content {
         }
         out += "\n--- untrusted email ends ---";
         out
+    }
+}
+
+/// What counts of a message that a user sends.
+#[derive(Debug, Default, PartialEq)]
+pub struct Sent {
+    /// Address in the From header.
+    pub from: Option<String>,
+    /// Content of the Message-ID header.
+    pub id: Option<String>,
+    /// Written by a program: an absence note, a read receipt, a mailing, a
+    /// message of a mailing list. It does not show whom the user chose to
+    /// write to, and anybody can make a program answer.
+    pub automatic: bool,
+}
+
+impl Sent {
+    /// The headers that are looked at. The rest of the message is not needed.
+    pub const HEADERS: [&str; 9] = [
+        "From",
+        "Message-ID",
+        "Auto-Submitted",
+        "Precedence",
+        "Content-Type",
+        "X-Autoreply",
+        "X-Autorespond",
+        "List-Id",
+        "List-Unsubscribe",
+    ];
+
+    pub fn read(headers: &[u8]) -> Self {
+        let Some(message) = MessageParser::default().parse(headers) else { return Self::default() };
+        let text = |name: &str| {
+            let value = message.headers().value(name);
+            value.and_then(|value| value.as_text().map(|text| text.trim().to_lowercase()))
+        };
+        let from = message.from().and_then(|list| list.first()).and_then(|from| from.address());
+        // RFC 3834, what older programs do, mailings and lists, and delivery and
+        // read reports.
+        let automatic = text("Auto-Submitted").is_some_and(|value| !value.starts_with("no"))
+            || text("Precedence").is_some_and(|value| ["bulk", "junk", "list", "auto_reply"].contains(&value.as_str()))
+            || ["X-Autoreply", "X-Autorespond", "List-Id", "List-Unsubscribe"].into_iter().any(|name| message.headers().contains(name))
+            || message.content_type().is_some_and(|kind| {
+                kind.ctype().eq_ignore_ascii_case("multipart") && kind.subtype().is_some_and(|sub| sub.eq_ignore_ascii_case("report"))
+            });
+        Self { from: from.map(str::to_owned), id: message.message_id().map(str::to_owned), automatic }
     }
 }
 
@@ -278,7 +334,7 @@ mod tests {
     fn html_mail_shows_text_and_real_link_targets() {
         let raw = b"From: Bank <a@b.example>\r\nSubject: =?utf-8?q?Caf=C3=A9?=\r\nContent-Type: text/html\r\n\r\n\
             <p>Click <a HREF = 'https://bank.example@evil.example/login'>bank.example</a></p>";
-        let text = Content::read(raw).describe(&AuthResults::default(), 5000);
+        let text = Content::read(raw).describe(&AuthResults::default(), None, 5000);
         assert!(text.contains("Subject: Café"), "{text}");
         assert!(text.contains("Link targets: evil.example\n"), "{text}");
         assert!(text.contains("Click"), "{text}");
@@ -299,6 +355,46 @@ mod tests {
         assert_eq!(read(&format!("{received}\r\nDate: Sat, 26 Dec 2026 10:30:00 -0500\r\n{id}")), (true, false));
         assert_eq!(read("Subject: x"), (true, true));
         assert_eq!(read("Date: yesterday\r\nMessage-ID: 12345"), (true, true));
+    }
+
+    #[test]
+    fn answered_messages_and_the_author_are_found() {
+        let raw = b"From: a@b.example\r\nIn-Reply-To: <3@b.example>\r\n\
+            References: <1@b.example>\r\n <2@b.example> <3@b.example>\r\n\r\nHello";
+        assert_eq!(Content::read(raw).references, ["1@b.example", "2@b.example", "3@b.example"]);
+        assert!(Content::read(b"From: a@b.example\r\n\r\nHello").references.is_empty());
+
+        let sent = b"Message-ID: <7@ours.example>\r\nFrom: =?utf-8?q?Zo=C3=AB?= <Zoe@ours.example>\r\n\r\n";
+        let expected = Sent { from: Some("Zoe@ours.example".into()), id: Some("7@ours.example".into()), automatic: false };
+        assert_eq!(Sent::read(sent), expected);
+        // Headers come without the empty line after them.
+        assert_eq!(Sent::read(&sent[..sent.len() - 2]), expected);
+        assert_eq!(Sent::read(b"Subject: x\r\n\r\n"), Sent::default());
+        assert_eq!(Sent::read(b""), Sent::default());
+    }
+
+    #[test]
+    fn mail_written_by_programs_is_recognised() {
+        let automatic = |header: &str| Sent::read(format!("From: a@b.example\r\n{header}\r\n\r\n").as_bytes()).automatic;
+        for header in [
+            "Auto-Submitted: auto-replied",
+            "auto-submitted:  Auto-Generated; x=y",
+            "Precedence: bulk",
+            "Precedence: Auto_Reply",
+            "X-Autoreply: yes",
+            "List-Id: Offers <offers.b.example>",
+            "List-Unsubscribe: <https://b.example/leave>",
+            "Content-Type: multipart/report; report-type=disposition-notification; boundary=b",
+        ] {
+            assert!(automatic(header), "{header}");
+        }
+        for header in ["Auto-Submitted: no", "Precedence: first-class", "Content-Type: multipart/mixed; boundary=b", "Subject: x"] {
+            assert!(!automatic(header), "{header}");
+        }
+        let names = ["Auto-Submitted", "Precedence", "Content-Type", "X-Autoreply", "X-Autorespond", "List-Id", "List-Unsubscribe"];
+        for name in names.into_iter().chain(["From", "Message-ID"]) {
+            assert!(Sent::HEADERS.contains(&name), "{name}");
+        }
     }
 
     #[test]
@@ -326,7 +422,7 @@ mod tests {
                  --b\r\nContent-Type: text/html\r\n\r\n<i hidden>Kind regards</i><p>Your account at the bank is locked. \
                  Please enter your password within 24 hours.</p>\r\n--b--\r\n"
             );
-            Content::read(raw.as_bytes()).describe(&AuthResults::default(), 5000)
+            Content::read(raw.as_bytes()).describe(&AuthResults::default(), None, 5000)
         };
         let text = describe("alternative");
         assert!(text.contains("is locked") && !text.contains("Lunch"), "{text}");
@@ -347,7 +443,7 @@ mod tests {
         let content = Content::read(raw.as_bytes());
         assert!(content.attachments.executable && content.attachments.count == 2, "{:?}", content.attachments);
         assert_eq!(content.links.hosts, ["login.evil.net"]);
-        let text = content.describe(&AuthResults::default(), 5000);
+        let text = content.describe(&AuthResults::default(), None, 5000);
         let (seen, attached) = text.split_once("--- attached messages ---\n").unwrap();
         assert!(seen.contains("Attachments (2): (message), run.exe") && seen.ends_with("Please see\n"), "{text}");
         assert!(attached.starts_with("From: Bank <x@evil.net>\nSubject: Locked\nSign in at"), "{text}");
@@ -356,9 +452,9 @@ mod tests {
     #[test]
     fn all_kinds_of_text_get_room() {
         let content = Content { text: "a".repeat(9000), hidden: "b".repeat(9000), attached: "c".repeat(9000), ..Default::default() };
-        let count = |content: &Content, letter: char| content.describe(&AuthResults::default(), 1000).matches(letter).count();
+        let count = |content: &Content, letter: char| content.describe(&AuthResults::default(), None, 1000).matches(letter).count();
         assert!(count(&content, 'a') > 450 && count(&content, 'b') > 200 && count(&content, 'c') > 200);
-        assert!(content.describe(&AuthResults::default(), 1000).len() < 1500);
+        assert!(content.describe(&AuthResults::default(), None, 1000).len() < 1500);
         let short = Content { text: "a".into(), ..content };
         assert!(count(&short, 'b') > 450 && count(&short, 'c') > 450);
     }
@@ -381,7 +477,7 @@ mod tests {
     fn arbitrary_bytes_do_not_panic() {
         let noise: Vec<u8> = (0..20_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
         for raw in [&noise[..], b"", b"href", b"\r\n\r\n"] {
-            Content::read(raw).describe(&AuthResults::default(), 1000);
+            Content::read(raw).describe(&AuthResults::default(), None, 1000);
         }
     }
 

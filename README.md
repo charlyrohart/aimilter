@@ -71,10 +71,14 @@ No mail is put aside where nobody sees it.
   attachments, including programs inside archives and Office macros.
 - **Model:** works with Ollama 0.35 or later, LM Studio, vLLM and SGLang. If it
   does not answer, the other checks still decide.
+- **History:** knows whom your users write to, which messages they sent and who
+  has written before, and tells the model. Answers and known senders are less
+  easily taken for spam.
 - **Blocklists:** 11 DNS blocklists are included, all off until you enable them.
 - **Tuning:** suggests thresholds from mail you have sorted.
 - **Privacy:** messages are held in memory only and never stored. The text goes to
-  your model and nowhere else.
+  your model and nowhere else. What aimilter remembers about senders holds no
+  text and no readable address, and is deleted after six months at most.
 
 ## What you need
 
@@ -144,6 +148,7 @@ only does so once you put the `#` back.
 | `/etc/aimilter/scores/` | Points for each finding, one file for each kind |
 | `/etc/aimilter/blocklists/` | DNS blocklists, one file each, all off by default |
 | `/var/log/aimilter/aimilter.log` | One line per message, rotated weekly |
+| `/var/lib/aimilter/db.sqlite` | What aimilter remembers about senders, for six months at most |
 
 ## Documentation
 
@@ -167,7 +172,8 @@ The program is then `target/release/aimilter`. It runs on systems with the same 
 a newer glibc, so build on the oldest system you want to support.
 
 The packages also set up the user `aimilter`, the service and log rotation. Without
-them, create the user and its folder `/var/log/aimilter/`, copy the content of
+them, create the user and its folders `/var/log/aimilter/` and
+`/var/lib/aimilter/`, copy the content of
 `etc/` to `/etc/aimilter/`, and let a service of your own start `aimilter run` as
 root. It continues as that user.
 

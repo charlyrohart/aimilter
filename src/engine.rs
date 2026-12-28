@@ -1,6 +1,7 @@
 //! Combines all findings into a score and picks the action.
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -10,6 +11,7 @@ use crate::auth::{AuthResults, Authenticator, DmarcPolicy, Envelope, Outcome};
 use crate::blocklist::Blocklists;
 use crate::config::{Actions, Config, OnFailure, Scores};
 use crate::content::Content;
+use crate::history::{History, Past};
 use crate::links::Links;
 use crate::llm::{Llm, Opinion};
 
@@ -48,7 +50,15 @@ pub struct Verdict {
     pub opinion: Option<Opinion>,
     pub model_error: Option<String>,
     pub model_time: Duration,
+    /// The model was asked the same not long ago, and not again.
+    pub answer_reused: bool,
+    /// `None` without a database.
+    pub past: Option<Past>,
 }
+
+/// Probability of phishing or a scam from which earlier mail counts for
+/// nothing: the account of a known sender may have been taken over.
+const FRAUD: f64 = 0.5;
 
 pub struct Engine {
     authenticator: Authenticator,
@@ -57,12 +67,15 @@ pub struct Engine {
     actions: Actions,
     scores: Scores,
     on_failure: OnFailure,
+    history: Option<Arc<History>>,
 }
 
 impl Engine {
-    pub fn new(config: Config) -> Result<Self> {
+    /// Without `history`, every message is judged on its own.
+    pub fn new(config: Config, history: Option<Arc<History>>) -> Result<Self> {
         let authenticator = Authenticator::new(config.dns_server)?;
         Ok(Self {
+            history,
             blocklists: Blocklists::new(config.blocklists, authenticator.resolver().clone()),
             authenticator,
             on_failure: config.model.on_failure,
@@ -78,6 +91,10 @@ impl Engine {
 
     pub fn blocklists(&self) -> &Blocklists {
         &self.blocklists
+    }
+
+    pub fn history(&self) -> Option<&History> {
+        self.history.as_deref()
     }
 
     /// `complete` is false when the end of the body is missing from `raw`.
@@ -97,6 +114,10 @@ impl Engine {
             self.authenticator.verify(raw, complete, envelope),
             self.blocklists.check(envelope.ip, &domains),
         );
+        let past = match &self.history {
+            Some(history) => history.look_up(auth.proven_from(), envelope.recipients, &content.references).await,
+            None => None,
+        };
         let mut evidence = Evidence::default();
         evidence.add_auth(&self.scores, &auth);
         evidence.add_helo(&self.scores, envelope);
@@ -105,11 +126,12 @@ impl Engine {
 
         // Nothing the model says could change the outcome of such mail.
         let started = Instant::now();
-        let certain = !fully && evidence.lowest(&self.scores) >= last_threshold(&self.actions);
-        let result = if certain {
-            None
+        let certain = !fully && evidence.lowest(&self.scores, past.as_ref()) >= last_threshold(&self.actions);
+        let (result, answer_reused) = if certain {
+            (None, false)
         } else {
-            Some(self.llm.ask(|max_text| content.describe(&auth, max_text)).await)
+            let (result, reused) = self.ask(|max_text| content.describe(&auth, past.as_ref(), max_text)).await;
+            (Some(result), reused)
         };
         let model_time = started.elapsed();
         let (opinion, model_error) = match result {
@@ -119,6 +141,9 @@ impl Engine {
         };
         if let Some(opinion) = &opinion {
             evidence.add_opinion(&self.scores, opinion);
+        }
+        if let Some(past) = &past {
+            evidence.add_past(&self.scores, past, opinion.as_ref());
         }
 
         let score = evidence.total().max(0.0);
@@ -131,7 +156,23 @@ impl Engine {
             action = Action::Tempfail;
         }
         let findings = evidence.findings;
-        Verdict { action, score, findings, auth, opinion, model_error, model_time }
+        Verdict { action, score, findings, auth, opinion, model_error, model_time, answer_reused, past }
+    }
+
+    /// The answer of the model, and whether it is one given before: a message
+    /// that was greylisted comes back unchanged. What is known about the
+    /// sender is part of the question, so a new fact means a new answer.
+    async fn ask(&self, describe: impl Fn(usize) -> String) -> (Result<Opinion>, bool) {
+        let Some(history) = &self.history else { return (self.llm.ask(describe).await, false) };
+        let question = self.llm.key(&describe(self.llm.max_text()));
+        if let Some(opinion) = history.answer(question).await {
+            return (Ok(opinion), true);
+        }
+        let result = self.llm.ask(describe).await;
+        if let Ok(opinion) = &result {
+            history.keep_answer(question, *opinion).await;
+        }
+        (result, false)
     }
 }
 
@@ -154,8 +195,9 @@ impl Evidence {
     }
 
     /// The total if the model has only good to say.
-    fn lowest(&self, scores: &Scores) -> f64 {
-        self.total() - if self.strong { 0.0 } else { scores.model.legitimate_credit }
+    fn lowest(&self, scores: &Scores, past: Option<&Past>) -> f64 {
+        let credits: f64 = past.iter().flat_map(|past| past.credits(scores)).map(|(_, points)| points).sum();
+        self.total() - if self.strong { 0.0 } else { scores.model.legitimate_credit + credits }
     }
 
     fn add_auth(&mut self, scores: &Scores, auth: &AuthResults) {
@@ -243,6 +285,20 @@ impl Evidence {
     }
 }
 
+impl Evidence {
+    /// Knowing the sender makes up for doubts, but neither for strong evidence
+    /// nor for a text that the model takes for fraud.
+    fn add_past(&mut self, scores: &Scores, past: &Past, opinion: Option<&Opinion>) {
+        let fraud = opinion.is_some_and(|opinion| opinion.phishing + opinion.scam >= FRAUD);
+        if self.strong || fraud {
+            return;
+        }
+        for (name, points) in past.credits(scores) {
+            self.add(name, -points);
+        }
+    }
+}
+
 /// Score beyond which no other action applies.
 fn last_threshold(actions: &Actions) -> f64 {
     let all = [actions.mark_as_spam, actions.greylist, actions.tempfail, actions.reject, actions.discard];
@@ -285,6 +341,7 @@ impl Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::Earlier;
 
     fn total(auth: &AuthResults, opinion: &Opinion) -> f64 {
         let (scores, mut evidence) = (Scores::default(), Evidence::default());
@@ -369,9 +426,37 @@ mod tests {
         let scores = Scores::default();
         let mut evidence = Evidence::default();
         evidence.add("files.office_macros", 12.0);
-        assert!(evidence.lowest(&scores) < 12.0);
+        assert!(evidence.lowest(&scores, None) < 12.0);
+        let reply = Past { reply: true, ..Default::default() };
+        assert_eq!(evidence.lowest(&scores, Some(&reply)), evidence.lowest(&scores, None) - scores.history.reply);
         evidence.strong = true;
-        assert_eq!(evidence.lowest(&scores), 12.0);
+        assert_eq!(evidence.lowest(&scores, Some(&reply)), 12.0);
+    }
+
+    #[test]
+    fn knowing_the_sender_does_not_excuse_fraud_or_strong_evidence() {
+        let scores = Scores::default();
+        let known = Past {
+            reply: true,
+            correspondent: true,
+            earlier: Some(Earlier { good: 20, bad: 0, days: 60 }),
+            proven: true,
+            days: 90,
+        };
+        let total = |strong, opinion: Option<Opinion>| {
+            let mut evidence = Evidence { strong, ..Default::default() };
+            evidence.add_past(&scores, &known, opinion.as_ref());
+            evidence.total()
+        };
+        let all = -(scores.history.reply + scores.history.correspondent + scores.history.known_sender);
+        assert_eq!(total(false, None), all, "the model did not answer");
+        assert_eq!(total(false, Some(Opinion { spam: 1.0, ..Default::default() })), all, "advertising from a partner");
+        assert_eq!(total(false, Some(Opinion { phishing: 0.3, scam: 0.3, ..Default::default() })), 0.0);
+        assert_eq!(total(true, None), 0.0);
+        let new = Past { proven: true, earlier: Some(Earlier { good: 1, bad: 0, days: 0 }), ..Default::default() };
+        let mut evidence = Evidence::default();
+        evidence.add_past(&scores, &new, None);
+        assert_eq!(evidence.total(), 0.0, "an unknown sender loses nothing");
     }
 
     #[test]
@@ -379,7 +464,7 @@ mod tests {
         let points = |helo| {
             let mut evidence = Evidence::default();
             let ip = Some("192.0.2.1".parse().unwrap());
-            let envelope = Envelope { ip, helo, sender: "", hostname: "mx.example.com" };
+            let envelope = Envelope { ip, helo, sender: "", recipients: &[], hostname: "mx.example.com" };
             evidence.add_helo(&Scores::default(), &envelope);
             evidence.total()
         };
