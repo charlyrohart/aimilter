@@ -17,6 +17,11 @@
   answers one of your users, the recipient has written to the sender, or the
   sender has written before.
 - The model is told what is known about the sender.
+- The model is asked what the sender wants, not how the message is written.
+  Mail that tries to sell or promote something the recipient did not ask for is
+  spam, however polite it is, and whether or not it has a way to unsubscribe or
+  "Re:" in the subject. Newsletters that advertise now count as spam too: if
+  that marks mail you want, lower `spam` in `scores/model.conf`.
 - The model is not asked again about a message that comes back after greylisting.
 - Models that read pictures, such as `clef-flash:9b`, get the pictures inside
   messages that have hardly any text. There is nothing to set: aimilter finds out

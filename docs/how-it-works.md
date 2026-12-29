@@ -81,7 +81,11 @@ The database belongs to one server. Two mail servers do not share what they know
 ## What the model is asked
 
 - **What kind of mail is this?** Legitimate, newsletter, spam, phishing or scam,
-  with a probability for each.
+  with a probability for each. The model judges what the sender wants, not how
+  the message is written: mail that tries to sell or promote something the
+  recipient did not ask for is spam, however polite and personal it is. A way to
+  unsubscribe, a real company as sender or "Re:" in the subject do not count. A
+  newsletter is bulk mail that informs and does not sell.
 - **Does the message try to influence an automated filter?** A probability.
 
 It sees the results of SPF, DKIM and DMARC, what aimilter remembers about the
@@ -92,8 +96,9 @@ separately and are marked as such. Invisible characters are removed, and long te
 are shortened in the middle.
 
 About the sender it is told, for example, "the recipient has written to this
-sender" or "no earlier message from this sender to the recipient, records go back
-90 days". A request for money reads differently from a stranger than from somebody
+sender" or "the recipient has not written to this sender; no earlier message from
+this sender to the recipient, records go back 90 days". Only this shows whether
+mail was asked for: a message that claims to follow up on a talk proves nothing. A request for money reads differently from a stranger than from somebody
 the recipient writes to every week.
 
 A decision model returns only numbers. It cannot be talked into doing anything

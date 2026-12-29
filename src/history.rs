@@ -93,6 +93,9 @@ impl Past {
         }
         if self.correspondent {
             facts.push("the recipient has written to this sender".to_owned());
+        } else if self.proven && !self.reply {
+            // Mail that only ever went one way is no acquaintance.
+            facts.push("the recipient has not written to this sender".to_owned());
         }
         facts.push(match self.earlier {
             Some(Earlier { good, bad, days }) => format!(
@@ -458,7 +461,10 @@ mod tests {
     fn the_model_is_told_what_is_known() {
         let line = |past: Past| past.describe();
         assert!(line(Past::default()).contains("not proven"));
-        assert!(line(Past { proven: true, days: 12, ..Default::default() }).contains("records go back 12 days"));
+        let stranger = line(Past { proven: true, days: 12, ..Default::default() });
+        assert!(stranger.starts_with("the recipient has not written to this sender; no earlier"), "{stranger}");
+        assert!(stranger.contains("records go back 12 days"), "{stranger}");
+        assert!(!line(Past::default()).contains("has not written"), "nothing is known of an unproven sender");
         let known = Past {
             reply: true,
             correspondent: true,
@@ -468,6 +474,7 @@ mod tests {
         };
         let line = line(known);
         assert!(line.contains("answers one") && line.contains("has written to this sender"), "{line}");
+        assert!(!line.contains("has not written"), "{line}");
         assert!(line.contains("9 were accepted and 1 taken for spam, the first 30 days ago"), "{line}");
         assert!(!line.contains('\n'));
     }

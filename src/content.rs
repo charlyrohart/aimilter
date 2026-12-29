@@ -44,7 +44,6 @@ pub struct Content {
     pub pictures: Vec<Picture>,
     reply_to: Option<String>,
     subject: String,
-    unsubscribe: bool,
     /// What people see: the HTML version if there is one.
     text: String,
     /// In the message, but not displayed.
@@ -63,7 +62,6 @@ impl Content {
         };
         let mut content = Self {
             subject: field(message.subject()),
-            unsubscribe: message.headers().contains("List-Unsubscribe"),
             date_invalid: date_invalid(&message),
             message_id_invalid: !message.message_id().is_some_and(|id| id.contains('@') && !id.contains(char::is_whitespace)),
             ..Default::default()
@@ -137,9 +135,6 @@ impl Content {
             out += &format!("Reply-To: {reply_to}\n");
         }
         out += &format!("Subject: {}\n", self.subject);
-        if self.unsubscribe {
-            out += "Has an unsubscribe header: yes\n";
-        }
         if self.attachments.count > 0 {
             let names: Vec<String> = self.attachments.names.iter().map(|name| field(Some(name))).collect();
             out += &format!("Attachments ({}): {}\n", self.attachments.count, names.join(", "));
