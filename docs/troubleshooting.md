@@ -60,6 +60,28 @@ the answer of the model, and mail that was not checked.
 | `its test entry is missing` | The same, or the zone is wrong. |
 | `lists everything` | The list has probably been abandoned. Disable it. |
 
+## Mail gets no category
+
+The header `X-AIMilter-Category` is only there if all of this is true:
+
+- The category has `enabled = true` in `/etc/aimilter/categories/`, and the service
+  was restarted since. `sudo aimilter check` lists which ones are on.
+- `dry_run` is off. While it is on, only the log shows `category=`.
+- The message is not marked as spam, and nothing about it is doubtful. See
+  [how it works](how-it-works.md#categories).
+- The model is sure enough. Lower `probability` in the file of the category, or
+  say in `description` more precisely what belongs there.
+
+| Message | Solution |
+|---|---|
+| `categories: NOT WORKING` in `aimilter check` | The model gave no usable answer about categories. The reason is at the end of the line. Spam is still recognised. Try another model or server, or switch the categories off. |
+| `no category: ...` in the log | The same for one message. |
+| `invalid category in ...` | The next lines show the mistake. All three settings are required. |
+| `11 categories are enabled` | At most 10 can be on. |
+
+If mail lands in the wrong folder, raise `probability` or change `description`,
+see [tuning](tuning.md#categories).
+
 ## Nothing is remembered
 
 The log says `started ... database=None`, and before that why:
@@ -71,6 +93,9 @@ The log says `started ... database=None`, and before that why:
   `aimilter`: `sudo chown -R aimilter: /var/lib/aimilter`. If the folder is
   missing, create it and restart the service:
   `sudo install -d -o aimilter -g aimilter -m 750 /var/lib/aimilter`
+- `it was made by another version of aimilter`: you went back to an older version,
+  which cannot use the newer file. Update again, or stop the service and delete
+  `/var/lib/aimilter/db.sqlite*` to start with an empty one.
 - You set `db_file` to another directory than `/var/lib/aimilter`: the service
   may not write there. Run `sudo systemctl edit aimilter` and add:
 

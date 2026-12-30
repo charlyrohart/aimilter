@@ -78,6 +78,10 @@ No mail is put aside where nobody sees it.
   has written before, and tells the model. Answers and known senders are less
   easily taken for spam.
 - **Blocklists:** 11 DNS blocklists are included, all off until you enable them.
+- **Categories:** if you like, the model also tells newsletters, advertising,
+  automatic notices, receipts and notices of social networks apart, or kinds of
+  mail you describe yourself. A header names the category, so that mail programs
+  can [sort mail into folders](docs/installation.md#sorting-mail-into-folders).
 - **Tuning:** suggests thresholds from mail you have sorted.
 - **Privacy:** messages are held in memory only and never stored. Text and
   pictures go to your model and nowhere else. What aimilter remembers about senders
@@ -142,7 +146,7 @@ only does so once you put the `#` back.
 
 | Command | Purpose |
 |---|---|
-| `aimilter check` | Test the configuration, the blocklists and the model |
+| `aimilter check` | Test the configuration, the blocklists, the model and the categories |
 | `aimilter scan MESSAGE` | Check one message file and print the result |
 | `aimilter calibrate --ham GOOD --spam SPAM` | Suggest thresholds from two mail folders |
 
@@ -151,6 +155,7 @@ only does so once you put the `#` back.
 | `/etc/aimilter/aimilter.conf` | Settings: model, actions, log |
 | `/etc/aimilter/scores/` | Points for each finding, one file for each kind |
 | `/etc/aimilter/blocklists/` | DNS blocklists, one file each, all off by default |
+| `/etc/aimilter/categories/` | Kinds of mail to sort into folders, one file each, all off by default |
 | `/var/log/aimilter/aimilter.log` | One line per message, rotated weekly |
 | `/var/lib/aimilter/db.sqlite` | What aimilter remembers about senders, for six months at most |
 
@@ -158,9 +163,9 @@ only does so once you put the `#` back.
 
 | Guide | What it covers |
 |---|---|
-| [Installation](docs/installation.md) | Model, package, Postfix, Sendmail, what happens to spam |
-| [How it works](docs/how-it-works.md) | Checks, points for each finding, what leaves your server |
-| [Tuning](docs/tuning.md) | Thresholds, points, blocklists, greylisting, speed |
+| [Installation](docs/installation.md) | Model, package, Postfix, Sendmail, what happens to spam, sorting mail into folders |
+| [How it works](docs/how-it-works.md) | Checks, points for each finding, categories, what leaves your server |
+| [Tuning](docs/tuning.md) | Thresholds, points, blocklists, categories, greylisting, speed |
 | [Troubleshooting](docs/troubleshooting.md) | Messages and what to do about them |
 
 On an installed system, see also `man aimilter` for the commands and

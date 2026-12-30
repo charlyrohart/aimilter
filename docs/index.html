@@ -138,6 +138,7 @@ footer span { margin-right: auto; }
   <div class="wrap">
     <a class="brand" href="#top"><img src="logo.svg" alt="">aimilter</a>
     <nav aria-label="Main">
+      <a href="#categories">Sorting</a>
       <a href="#model">Model</a>
       <a href="#install">Install</a>
       <a href="#documentation">Documentation</a>
@@ -244,6 +245,43 @@ reject = 12.0</code></pre>
     </div>
   </section>
 
+  <section id="categories">
+    <div class="wrap">
+      <h2>It can sort your mail, too</h2>
+      <p class="intro">Switch on the categories you want, and aimilter names the kind of mail in a header. A rule in your mail program or mail server puts it into a folder. All categories are off by default.</p>
+      <div class="two">
+        <div>
+          <div class="table">
+            <table class="out">
+              <thead><tr><th scope="col">Category</th><th scope="col">Kind of mail</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">newsletter</th><td>News and articles that go to many readers at once</td></tr>
+                <tr><th scope="row">promotion</th><td>Advertising of companies and shops that is not taken for spam</td></tr>
+                <tr><th scope="row">notification</th><td>Automatic notices that only report something</td></tr>
+                <tr><th scope="row">receipt</th><td>Invoices, receipts and confirmations of orders and bookings</td></tr>
+                <tr><th scope="row">social</th><td>Notices of social networks and forums</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>One question more</h3>
+          <p>The model answers it in the same request. The score does not depend on it, and doubtful mail gets no category. How well it sorts real mail has not been measured yet.</p>
+        </div>
+        <div>
+          <div class="box"><p>Switch one on, in categories/newsletter.conf</p><pre tabindex="0"><code>enabled = true</code></pre></div>
+          <div class="box"><p>Or describe your own, in categories/ticket.conf</p><pre tabindex="0"><code>enabled = true
+description = "A notice of our helpdesk about a support ticket"
+probability = 0.8</code></pre></div>
+          <div class="box"><p>The header in the message</p><pre tabindex="0"><code>X-AIMilter-Category: newsletter</code></pre></div>
+          <div class="box"><p>A rule for it, in Sieve</p><pre tabindex="0"><code>require ["fileinto"];
+if header :is "X-AIMilter-Category" "newsletter" {
+    fileinto "Newsletters";
+}</code></pre></div>
+        </div>
+      </div>
+      <p class="fine">See <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/installation.md#sorting-mail-into-folders">how to set it up</a>.</p>
+    </div>
+  </section>
+
   <section>
     <div class="wrap">
       <h2>What leaves your server</h2>
@@ -307,9 +345,9 @@ milter_default_action = accept</code></pre></div>
     <div class="wrap">
       <h2>Documentation</h2>
       <div class="docs">
-        <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/installation.md"><h3>Installation</h3><p>Prepare the model, install the package, connect Postfix or Sendmail.</p></a>
+        <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/installation.md"><h3>Installation</h3><p>Prepare the model, install the package, connect Postfix or Sendmail, sort mail into folders.</p></a>
         <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/how-it-works.md"><h3>How it works</h3><p>What is checked, how many points each finding has, what leaves your server.</p></a>
-        <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/tuning.md"><h3>Tuning</h3><p>Find limits that suit your mail, change points, use blocklists.</p></a>
+        <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/tuning.md"><h3>Tuning</h3><p>Find limits that suit your mail, change points, use blocklists and categories.</p></a>
         <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/troubleshooting.md"><h3>Troubleshooting</h3><p>Messages in the log, and what to do about them.</p></a>
       </div>
     </div>

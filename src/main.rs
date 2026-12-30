@@ -101,6 +101,12 @@ async fn main_inner(cli: Cli) -> Result<()> {
             for list in config.blocklists.iter().filter(|list| !list.enabled) {
                 println!("blocklist {}: off", directory.join(&list.name).with_added_extension("conf").display());
             }
+            let categories = Config::category_directory(&cli.config);
+            for category in &config.categories {
+                let file = categories.join(&category.name).with_added_extension("conf");
+                println!("category {}: {}", file.display(), if category.enabled { "on" } else { "off" });
+            }
+            let sorting = config.categories.iter().any(|category| category.enabled);
             let target = format!("{} at {}", config.model.name, config.model.url);
             let engine = Engine::new(config, None)?;
             for (name, answer) in engine.blocklists().self_test().await {
@@ -121,6 +127,11 @@ async fn main_inner(cli: Cli) -> Result<()> {
                 .with_context(|| format!("model {target}"))?;
             println!("model: ok, {target} answered in {} ms", started.elapsed().as_millis());
             println!("a harmless test message is legitimate with probability {:.2}", answer.opinion.legitimate);
+            match &answer.category {
+                Ok(_) if sorting => println!("categories: ok"),
+                Ok(_) => {}
+                Err(error) => println!("categories: NOT WORKING, no message gets one: {error:#}"),
+            }
             match engine.llm().check_pictures().await {
                 Ok(()) => println!("model: ok, it reads pictures"),
                 Err(error) => println!("model: ok, but pictures are not read, only text: {error:#}"),
@@ -180,6 +191,12 @@ async fn main_inner(cli: Cli) -> Result<()> {
                 ),
                 (None, Some(error)) => println!("model:    failed: {error}"),
                 (None, None) => println!("model:    not asked, the other findings are sufficient"),
+            }
+            if let Some(category) = verdict.category() {
+                println!("category: {category}");
+            }
+            if let Some(error) = &verdict.category_error {
+                println!("category: failed: {error}");
             }
             if verdict.opinion.is_some() && verdict.pictures > 0 {
                 let error = verdict.pictures_error.as_ref().map_or(String::new(), |error| format!(": {error}"));

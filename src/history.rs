@@ -54,6 +54,9 @@ pub struct Past {
     pub earlier: Option<Earlier>,
     /// The address in the From header is proven. Otherwise nothing is known.
     pub proven: bool,
+    /// Whether there was anybody to look up. Not for mail to many recipients
+    /// or to the sender alone: that nothing was found then means nothing.
+    pub looked_up: bool,
     /// Days for which there are records.
     pub days: i64,
 }
@@ -85,29 +88,35 @@ impl Past {
         all.into_iter().filter(|(found, ..)| *found).map(|(_, name, points)| (name, points)).collect()
     }
 
-    /// For the model, in one line.
+    /// For the model, in one line. What is missing is only ever called missing:
+    /// the records may be new, and users may send mail through other servers.
     pub fn describe(&self) -> String {
+        if !self.proven {
+            return "the sender's address is not proven, so nothing is known about it".into();
+        }
+        if !self.looked_up {
+            return "earlier mail between this sender and the recipients was not looked up".into();
+        }
         let mut facts = Vec::new();
         if self.reply {
             facts.push("this message answers one that the recipient sent".to_owned());
         }
         if self.correspondent {
             facts.push("the recipient has written to this sender".to_owned());
-        } else if self.proven && !self.reply {
+        } else if !self.reply {
             // Mail that only ever went one way is no acquaintance.
-            facts.push("the recipient has not written to this sender".to_owned());
+            facts.push("no record that the recipient has written to this sender".to_owned());
         }
         facts.push(match self.earlier {
             Some(Earlier { good, bad, days }) => format!(
                 "of the earlier messages from this sender to the recipient, {good} were accepted and {bad} taken for \
                  spam, the first {days} days ago"
             ),
-            None if !self.proven => "the sender's address is not proven, so nothing is known about it".to_owned(),
-            None => format!(
-                "no earlier message from this sender to the recipient, records go back {} days",
-                self.days
-            ),
+            None => "no record of an earlier message from this sender to the recipient".to_owned(),
         });
+        if !self.correspondent || self.earlier.is_none() {
+            facts.push(format!("records go back {} days", self.days));
+        }
         facts.join("; ")
     }
 }
@@ -141,12 +150,13 @@ impl History {
                 pairs.push((store::key(&[&recipient, from]), store::key(&[from, &recipient]), answered));
             }
         }
-        let proven = from.is_some();
+        let (proven, looked_up) = (from.is_some(), !pairs.is_empty());
 
         let found = self.store.run(move |db| {
             let now = store::now();
-            let days = (now - store::created(db)?).max(0) / DAY;
-            let mut past = Past { proven, days, ..Default::default() };
+            // Older ones are deleted.
+            let days = (now - store::created(db)?).clamp(0, KEEP) / DAY;
+            let mut past = Past { proven, looked_up, days, ..Default::default() };
 
             let mut sent = db.prepare_cached("SELECT 1 FROM sent WHERE key = ?1 AND expires >= ?2")?;
             let mut contact = db.prepare_cached("SELECT 1 FROM contacts WHERE key = ?1 AND expires >= ?2")?;
@@ -245,36 +255,38 @@ impl History {
     }
 
     /// What the model said when it was asked the same not long ago.
-    pub async fn answer(&self, question: Key) -> Option<Opinion> {
+    /// With the category it was sure enough of, if any.
+    pub async fn answer(&self, question: Key) -> Option<(Opinion, Option<String>)> {
         let work = self.store.run(move |db| {
             db.prepare_cached(
-                "SELECT legitimate, newsletter, spam, phishing, scam, manipulation FROM answers
+                "SELECT legitimate, newsletter, spam, phishing, scam, manipulation, category FROM answers
                  WHERE key = ?1 AND expires >= ?2",
             )?
             .query_row((question, store::now()), |row| {
-                Ok(Opinion {
+                let opinion = Opinion {
                     legitimate: row.get(0)?,
                     newsletter: row.get(1)?,
                     spam: row.get(2)?,
                     phishing: row.get(3)?,
                     scam: row.get(4)?,
                     manipulation: row.get(5)?,
-                })
+                };
+                Ok((opinion, row.get(6)?))
             })
             .optional()
         });
         work.await.flatten()
     }
 
-    pub async fn keep_answer(&self, question: Key, opinion: Opinion) {
+    pub async fn keep_answer(&self, question: Key, opinion: Opinion, category: Option<String>) {
         let work = self.store.run(move |db| {
             let Opinion { legitimate, newsletter, spam, phishing, scam, manipulation } = opinion;
             db.prepare_cached(
                 "INSERT OR REPLACE INTO answers
-                 (key, legitimate, newsletter, spam, phishing, scam, manipulation, expires)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (key, legitimate, newsletter, spam, phishing, scam, manipulation, category, expires)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             )?
-            .execute((question, legitimate, newsletter, spam, phishing, scam, manipulation, store::now() + KEEP_ANSWERS))
+            .execute((question, legitimate, newsletter, spam, phishing, scam, manipulation, category, store::now() + KEEP_ANSWERS))
         });
         work.await;
     }
@@ -359,7 +371,7 @@ mod tests {
         let history = History::new(Store::in_memory());
         let (shop, me) = ("news@shop.example", list(&["me@ours.example"]));
         let look_up = || async { history.look_up(Some(shop), &me, &[]).await.unwrap() };
-        assert_eq!(look_up().await, Past { proven: true, ..Default::default() });
+        assert_eq!(look_up().await, Past { proven: true, looked_up: true, ..Default::default() });
 
         for _ in 0..3 {
             history.record_incoming(shop, &me, true).await;
@@ -385,7 +397,9 @@ mod tests {
         let past = look_up().await;
         assert_eq!((past.earlier.unwrap().good, past.earlier.unwrap().bad), (1, 1));
         age(&history.store, 40);
-        assert!(look_up().await.earlier.is_none(), "nothing is older than six months");
+        let past = look_up().await;
+        assert!(past.earlier.is_none(), "nothing is older than six months");
+        assert_eq!(past.days, 180, "nor do the records claim to be");
     }
 
     /// Somebody one user knows writes to that user and to others at once.
@@ -404,7 +418,7 @@ mod tests {
         let past = history.look_up(Some(joe), &me, &references).await.unwrap();
         assert_eq!(past.credits(&Scores::default()).len(), 3);
         let past = history.look_up(Some(joe), &both, &references).await.unwrap();
-        assert_eq!(past, Past { proven: true, days: 10, ..Default::default() });
+        assert_eq!(past, Past { proven: true, looked_up: true, days: 10, ..Default::default() });
         assert!(past.credits(&Scores::default()).is_empty());
 
         // The other one gets to know Joe too, but less well.
@@ -418,7 +432,8 @@ mod tests {
         // A copy to oneself changes nothing.
         let past = history.look_up(Some(joe), &list(&["me@ours.example", joe]), &references).await.unwrap();
         assert_eq!(past.credits(&Scores::default()).len(), 3);
-        assert!(history.look_up(Some(joe), &list(&[joe]), &references).await.unwrap().credits(&Scores::default()).is_empty());
+        let past = history.look_up(Some(joe), &list(&[joe]), &references).await.unwrap();
+        assert!(past.credits(&Scores::default()).is_empty() && !past.looked_up);
     }
 
     #[tokio::test]
@@ -441,7 +456,10 @@ mod tests {
             history.record_outgoing(user, &list(&["a@b.example"]), None).await;
         }
         assert!(history.look_up(Some("a@b.example"), few, &[]).await.unwrap().correspondent);
-        assert!(!history.look_up(Some("a@b.example"), &many, &[]).await.unwrap().correspondent);
+        // They all have written to this sender: the model must not hear otherwise.
+        let past = history.look_up(Some("a@b.example"), &many, &[]).await.unwrap();
+        assert!(!past.correspondent);
+        assert_eq!(past.describe(), "earlier mail between this sender and the recipients was not looked up");
     }
 
     #[tokio::test]
@@ -450,8 +468,10 @@ mod tests {
         let opinion = Opinion { legitimate: 0.25, spam: 0.75, manipulation: 0.5, ..Default::default() };
         let question = store::key(&["text"]);
         assert_eq!(history.answer(question).await, None);
-        history.keep_answer(question, opinion).await;
-        assert_eq!(history.answer(question).await, Some(opinion));
+        history.keep_answer(question, opinion, None).await;
+        assert_eq!(history.answer(question).await, Some((opinion, None)));
+        history.keep_answer(question, opinion, Some("receipt".into())).await;
+        assert_eq!(history.answer(question).await, Some((opinion, Some("receipt".into()))));
         assert_eq!(history.answer(store::key(&["other"])).await, None);
         age(&history.store, 4);
         assert_eq!(history.answer(question).await, None);
@@ -461,20 +481,28 @@ mod tests {
     fn the_model_is_told_what_is_known() {
         let line = |past: Past| past.describe();
         assert!(line(Past::default()).contains("not proven"));
-        let stranger = line(Past { proven: true, days: 12, ..Default::default() });
-        assert!(stranger.starts_with("the recipient has not written to this sender; no earlier"), "{stranger}");
-        assert!(stranger.contains("records go back 12 days"), "{stranger}");
-        assert!(!line(Past::default()).contains("has not written"), "nothing is known of an unproven sender");
+        let stranger = Past { proven: true, looked_up: true, days: 12, ..Default::default() };
+        assert_eq!(
+            line(stranger.clone()),
+            "no record that the recipient has written to this sender; no record of an earlier message from this sender \
+             to the recipient; records go back 12 days"
+        );
+        assert!(!line(Past::default()).contains("record"), "nothing is known of an unproven sender");
+        // How far the records go back matters for anything that is missing.
+        let writes = Past { earlier: Some(Earlier { good: 2, bad: 0, days: 5 }), ..stranger.clone() };
+        assert!(line(writes).ends_with("the first 5 days ago; records go back 12 days"));
+        assert!(line(Past { correspondent: true, ..stranger }).ends_with("to the recipient; records go back 12 days"));
         let known = Past {
             reply: true,
             correspondent: true,
             earlier: Some(Earlier { good: 9, bad: 1, days: 30 }),
             proven: true,
+            looked_up: true,
             days: 90,
         };
         let line = line(known);
         assert!(line.contains("answers one") && line.contains("has written to this sender"), "{line}");
-        assert!(!line.contains("has not written"), "{line}");
+        assert!(!line.contains("record"), "{line}");
         assert!(line.contains("9 were accepted and 1 taken for spam, the first 30 days ago"), "{line}");
         assert!(!line.contains('\n'));
     }

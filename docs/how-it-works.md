@@ -14,8 +14,9 @@
 5. **History.** aimilter looks up whether the message answers one of your users,
    whether the recipient has written to the sender, and what earlier mail of the
    sender was like.
-6. **Model.** The model answers two questions, see below. It is not asked if the
-   findings so far lead to the most severe action whatever it says.
+6. **Model.** The model answers two questions, or three if you use
+   [categories](#categories), see below. It is not asked if the findings so far
+   lead to the most severe action whatever it says.
 7. **Decision.** All points are added up, and the action with the highest
    threshold reached is applied. From the `greylist` threshold, unknown senders
    are first asked to try again later.
@@ -24,8 +25,8 @@ Mail that only goes to `postmaster` or `abuse` is marked at most, never delayed 
 refused, so that people can always report a problem.
 
 The message is held in memory only. aimilter never stores it. The log has one line
-per message with the sender, the client's address and the findings, but no subject,
-text or recipients. It is deleted after about five weeks.
+per message with the sender, the client's address, the findings and the category if
+there is one, but no subject, text or recipients. It is deleted after about five weeks.
 
 ## What aimilter remembers
 
@@ -87,6 +88,8 @@ The database belongs to one server. Two mail servers do not share what they know
   unsubscribe, a real company as sender or "Re:" in the subject do not count. A
   newsletter is bulk mail that informs and does not sell.
 - **Does the message try to influence an automated filter?** A probability.
+- **Which category is it?** Only if you switched on at least one, see
+  [categories](#categories).
 
 It sees the results of SPF, DKIM and DMARC, what aimilter remembers about the
 sender, the From, Reply-To and Subject headers, names of attachments, the sites
@@ -96,16 +99,62 @@ separately and are marked as such. Invisible characters are removed, and long te
 are shortened in the middle.
 
 About the sender it is told, for example, "the recipient has written to this
-sender" or "the recipient has not written to this sender; no earlier message from
-this sender to the recipient, records go back 90 days". Only this shows whether
-mail was asked for: a message that claims to follow up on a talk proves nothing. A request for money reads differently from a stranger than from somebody
-the recipient writes to every week.
+sender" or "no record that the recipient has written to this sender; no record of
+an earlier message from this sender to the recipient; records go back 90 days".
+Only this can show that mail was asked for: a message that claims to follow up on
+a talk proves nothing. A request for money reads differently from a stranger than
+from somebody the recipient writes to every week.
+
+A missing record is not proof. The database may be new, and users may send mail
+through another server. So the model is told that there is no record, and how far
+the records go back. For mail to more than 20 recipients nothing is looked up, and
+the model is told that instead.
 
 A decision model returns only numbers. It cannot be talked into doing anything
 else, but the sender controls the text and can try to look harmless. For that
 reason a favourable answer takes off few points, and none if there is strong
 evidence. With the default settings, the kind of mail alone can mark a message but
 not reject it.
+
+### Categories
+
+For every category that is switched on in `/etc/aimilter/categories/`, the model
+is told what that kind of mail is, and it returns a probability for each of them
+and for "other". The most probable category is named in the header
+`X-AIMilter-Category` if the model is as sure of it as the file asks for. Mail
+programs can sort such mail into folders, see
+[installation](installation.md#sorting-mail-into-folders).
+
+- **It is one more question in the same request.** The model is not asked a
+  second time. The question is as long as your descriptions, and that room is
+  taken from the text of long messages. With all categories off, the model is
+  asked exactly what it was asked before.
+- **It does not change the score.** Marking and refusing do not depend on it.
+- **It names a kind of mail, not a verdict.** The sender writes the text the
+  model reads, so a sender can make a message look like a receipt. A folder does
+  not make mail genuine.
+- **Doubtful mail gets none.** There is no header if the message is marked as
+  spam, or if the model gives 20 % or more to phishing and scam together, or to an
+  attempt to influence a filter. Nor is there one if DMARC failed, a blocklist
+  lists the message, or `sender.from_invalid`,
+  `links.disguised_by_at_sign`, `links.lookalike_letters` or `files.executable`
+  was found.
+- **A sender outside cannot set it.** A header of this name that comes with a
+  message is removed, also while all categories are off. Mail of your users and
+  from `trusted_networks` is not checked and keeps its headers, this one too.
+- **What must be read soon stays in the inbox.** The model is told that mail of a
+  person, login codes, password resets and security warnings are "other".
+- **It is the same for all recipients.** Each user decides with their own rules
+  what to do with it.
+- **It never costs the spam check.** If the model gives no usable answer to this
+  question, its other answers count as always, the message has no header, and
+  the log has a warning. `aimilter check` shows it.
+
+In dry-run mode the header is not added, like `X-Spam-Flag`: rules of mail
+programs act on both. The log shows `category=newsletter` instead.
+
+None of this has been tried with a real model yet: neither the descriptions nor
+the probability of 0.7, and not what the third question costs in time.
 
 ### Pictures
 
@@ -241,6 +290,7 @@ Nothing else is sent anywhere.
 | Model does not answer | Decision without the model, or temporary refusal if you set `on_failure = "tempfail"`. After five failures in a row, the model is left alone for 30 seconds. |
 | Model has no room for a long text | It is asked again with a shorter one. `aimilter check` shows this. |
 | Model refuses a picture or does not answer in time | The text of this message has already been judged, and that counts. With `log_level = "debug"` the log shows the reason. If the model does not take a picture of aimilter either, pictures are left out for 5 minutes. |
+| Model gives no usable answer about categories | The message is judged as always and has no category. The log has a warning. |
 | DNS does not answer | The check is skipped after 8 seconds; the others still count |
 | Database fails or does not answer within 2 seconds | Mail is checked without it, with a warning in the log at most once a minute. After a missing answer it is left alone for a minute. |
 | Database is full | The entries that would expire first are dropped, with a warning in the log. The message that found it full is checked without it. |

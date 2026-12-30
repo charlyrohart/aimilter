@@ -23,7 +23,7 @@ use tracing::{debug, warn};
 pub type Key = [u8; 16];
 
 /// Changes whenever a table does.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 /// Times are in seconds since 1970, except `greylist.first`, which is in
 /// milliseconds.
@@ -52,9 +52,11 @@ const SCHEMA: &str = "
     CREATE INDEX senders_expires ON senders (expires);
 
     -- What the model said about a text, for when the same text comes again.
+    -- The category is the one it was sure enough of, if any.
     CREATE TABLE answers (
         key BLOB PRIMARY KEY, legitimate REAL NOT NULL, newsletter REAL NOT NULL, spam REAL NOT NULL,
-        phishing REAL NOT NULL, scam REAL NOT NULL, manipulation REAL NOT NULL, expires INTEGER NOT NULL
+        phishing REAL NOT NULL, scam REAL NOT NULL, manipulation REAL NOT NULL, expires INTEGER NOT NULL,
+        category TEXT
     ) WITHOUT ROWID;
     CREATE INDEX answers_expires ON answers (expires);
 ";
@@ -311,6 +313,13 @@ fn prepare(connection: &mut Connection, limit: i64) -> Result<()> {
             transaction.pragma_update(None, "user_version", VERSION)?;
             transaction.commit()?;
         }
+        // Before the model was asked about categories.
+        1 => {
+            let transaction = connection.transaction()?;
+            transaction.execute_batch("ALTER TABLE answers ADD COLUMN category TEXT")?;
+            transaction.pragma_update(None, "user_version", VERSION)?;
+            transaction.commit()?;
+        }
         _ => bail!("it was made by another version of aimilter"),
     }
     Ok(())
@@ -482,6 +491,23 @@ mod tests {
         assert_eq!(contacts(&store), 0, "an empty database took its place");
         drop(store);
         assert_eq!(contacts(&Store::open(&path).unwrap()), 0);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn an_older_database_is_kept() {
+        let directory = directory("older");
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("db.sqlite");
+        let store = Store::open(&path).unwrap();
+        store.transact(|db| contact(db, "a", i64::MAX)).unwrap();
+        drop(store);
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch("ALTER TABLE answers DROP COLUMN category; PRAGMA user_version = 1").unwrap();
+        drop(old);
+        let store = Store::open(&path).unwrap();
+        assert_eq!(contacts(&store), 1);
+        store.transact(|db| db.execute("UPDATE answers SET category = 'x'", [])).unwrap();
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

@@ -178,3 +178,31 @@ Dovecot and Sieve:
 
     require ["fileinto"];
     if header :is "X-Spam-Flag" "YES" { fileinto "Junk"; }
+
+## Sorting mail into folders
+
+aimilter can name the kind of a message in a header, so that mail programs can
+sort it into a folder. This is off by default. Every category has a file in
+`/etc/aimilter/categories/`:
+
+| File | Kind of mail |
+|---|---|
+| `newsletter.conf` | News and articles that go to many readers at once |
+| `promotion.conf` | Advertising of companies and shops that is not taken for spam |
+| `notification.conf` | Automatic notices that only report something |
+| `receipt.conf` | Invoices, receipts and confirmations of orders, bookings and deliveries |
+| `social.conf` | Notices of social networks and forums |
+
+Set `enabled = true` in those you want, run `sudo aimilter check` and restart the
+service. A message of such a kind then has a header like
+`X-AIMilter-Category: newsletter`, unless it is marked as spam. With Dovecot and
+Sieve:
+
+    require ["fileinto"];
+    if header :is "X-AIMilter-Category" "newsletter" { fileinto "Newsletters"; }
+    if header :is "X-AIMilter-Category" "receipt" { fileinto "Receipts"; }
+
+The header is not added while `dry_run` is on. The log then shows
+`category=newsletter` for such mail, so you can see what would be sorted before
+anybody writes a rule. See [tuning](tuning.md#categories) for how to adjust the
+categories and add your own.

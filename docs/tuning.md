@@ -73,6 +73,38 @@ conditions. Read the comment in the file, then set `enabled = true` and run
 - To add another list, create a file with the same settings. Its name appears in
   logs and headers.
 
+## Categories
+
+Every category has its own file in `/etc/aimilter/categories/`, and all are off.
+With `enabled = true`, mail of that kind gets the header `X-AIMilter-Category`
+with the name of the file, see
+[installation](installation.md#sorting-mail-into-folders).
+
+| File | Kind of mail |
+|---|---|
+| `newsletter.conf` | News and articles that go to many readers at once |
+| `promotion.conf` | Advertising of companies and shops that is not taken for spam |
+| `notification.conf` | Automatic notices that only report something |
+| `receipt.conf` | Invoices, receipts and confirmations of orders, bookings and deliveries |
+| `social.conf` | Notices of social networks and forums |
+
+- `description` is what the model is told about this kind of mail. Say what it is
+  and, if it gets mixed up with another, what it is not.
+- `probability` is how sure the model must be, from 0.5 to 1.0. Raise it if mail
+  lands in the wrong folder: mail in a wrong folder is mail nobody reads. Below
+  it, the message has no header and stays in the inbox.
+- Switch on only what people will sort. The model is asked about all of them
+  with every message, and at most 10 can be on.
+- To add a category, create a file with the same settings. Its name is the value
+  of the header and may contain small letters, digits, "-" and "_", 32 at most.
+  The name `other` is taken: it stands for mail of no category.
+- Start with `dry_run = true` or without rules in the mail programs, and look for
+  `category=` in the log.
+- Watch `model_ms` in the log when you switch the first one on: the model has one
+  more question to answer.
+
+See [how it works](how-it-works.md#categories) for what gets no category.
+
 ## Greylisting
 
 Mail from unknown senders that reaches the `greylist` threshold is refused with

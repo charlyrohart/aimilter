@@ -36,6 +36,9 @@ pub struct Config {
     pub greylist_delay: Duration,
     #[serde(default)]
     pub actions: Actions,
+    /// Read from the `categories` directory next to the configuration file.
+    #[serde(skip)]
+    pub categories: Vec<Category>,
     /// Read from the `scores` directory next to the configuration file.
     #[serde(skip)]
     pub scores: Scores,
@@ -170,6 +173,28 @@ impl Default for Actions {
         Self { mark_as_spam: Some(8.0), greylist: Some(10.0), tempfail: None, reject: Some(12.0), discard: None }
     }
 }
+
+/// A kind of mail that a header names, so that mail programs can sort it into a
+/// folder.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Category {
+    /// The file name without its ending, and the value of the header.
+    #[serde(skip)]
+    pub name: String,
+    pub enabled: bool,
+    /// What the model is told about this kind of mail.
+    pub description: String,
+    /// How sure the model must be.
+    pub probability: f64,
+}
+
+/// The model is asked about all of them with every message, and what it is
+/// told takes room from the text of the message.
+pub const MAX_CATEGORIES: usize = 10;
+const MAX_DESCRIPTION: usize = 300;
+/// What the model answers for mail of no listed kind.
+pub const NO_CATEGORY: &str = "other";
 
 /// Every group is a file in the `scores` directory. Findings are named after
 /// their setting, such as `links.lookalike_letters`.
@@ -341,7 +366,12 @@ impl Config {
         let mut config = Self::parse(&text).with_context(|| format!("invalid configuration in {}", path.display()))?;
         config.blocklists = Blocklist::load_all(&Self::blocklist_directory(path))?;
         config.scores = Scores::load(&path.with_file_name("scores"))?;
+        config.categories = Category::load_all(&Self::category_directory(path))?;
         Ok(config)
+    }
+
+    pub fn category_directory(path: &Path) -> PathBuf {
+        path.with_file_name("categories")
     }
 
     pub fn blocklist_directory(path: &Path) -> PathBuf {
@@ -418,6 +448,41 @@ impl Blocklist {
         ensure!(list.zone.contains('.') && list.zone.chars().all(plain), "zone is not a domain name");
         ensure!(list.points.is_finite() && list.points >= 0.0, "points must be zero or more");
         Ok(list)
+    }
+}
+
+impl Category {
+    /// Disabled ones are read too, to report mistakes.
+    fn load_all(directory: &Path) -> Result<Vec<Self>> {
+        let mut categories = Vec::new();
+        for (path, text) in config_files(directory)? {
+            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let category = Self::parse(name, &text).with_context(|| format!("invalid category in {}", path.display()))?;
+            categories.push(category);
+        }
+        let enabled = categories.iter().filter(|category| category.enabled).count();
+        ensure!(enabled <= MAX_CATEGORIES, "{enabled} categories are enabled in {}, at most {MAX_CATEGORIES} can be", directory.display());
+        Ok(categories)
+    }
+
+    fn parse(name: String, text: &str) -> Result<Self> {
+        let category = Self { name, ..toml::from_str(text)? };
+        // The name goes into a header as it is.
+        let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_".contains(c);
+        ensure!(
+            !category.name.is_empty() && category.name.len() <= 32 && category.name.chars().all(plain),
+            "the file name may contain only small letters, digits, \"-\" and \"_\", 32 at most"
+        );
+        ensure!(category.name != NO_CATEGORY, "\"{NO_CATEGORY}\" stands for mail of no category");
+        let description = &category.description;
+        ensure!(!description.trim().is_empty(), "description is empty");
+        ensure!(
+            description.chars().count() <= MAX_DESCRIPTION && !description.contains(char::is_control),
+            "description must be one line of at most {MAX_DESCRIPTION} characters"
+        );
+        // Below one half, the model may take the message for something else.
+        ensure!((0.5..=1.0).contains(&category.probability), "probability must be between 0.5 and 1.0");
+        Ok(category)
     }
 }
 
@@ -516,6 +581,65 @@ mod tests {
             assert!(manifest.contains(&format!("\"/etc/aimilter/blocklists/{name}.conf\"")), "{name}");
         }
         assert!(config.blocklists.iter().all(|list| !list.enabled));
+    }
+
+    #[test]
+    fn shipped_categories_are_valid_and_off() {
+        let config = Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("etc/aimilter.conf")).unwrap();
+        let names: Vec<&str> = config.categories.iter().map(|category| category.name.as_str()).collect();
+        assert!(names.contains(&"newsletter") && names.len() <= MAX_CATEGORIES, "{names:?}");
+        for name in names {
+            // The DEB package must know every configuration file.
+            assert!(include_str!("../Cargo.toml").contains(&format!("\"/etc/aimilter/categories/{name}.conf\"")), "{name}");
+            // And people must find out what each one is for.
+            for page in [include_str!("../docs/tuning.md"), include_str!("../man/aimilter.conf.5")] {
+                assert!(page.contains(name), "{name} in the documentation");
+            }
+        }
+        assert!(config.categories.iter().all(|category| !category.enabled));
+    }
+
+    #[test]
+    fn category_directory_is_read() {
+        let root = std::env::temp_dir().join(format!("aimilter-unit-{}-categories", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let main = root.join("aimilter.conf");
+        std::fs::write(&main, MINIMAL).unwrap();
+        assert!(Config::load(&main).unwrap().categories.is_empty(), "the directory is optional");
+
+        let directory = root.join("categories");
+        std::fs::create_dir(&directory).unwrap();
+        let good = "enabled = true\ndescription = \"Invoices and receipts\"\nprobability = 0.7\n";
+        std::fs::write(directory.join("my-receipts_2.conf"), good).unwrap();
+        std::fs::write(directory.join("mine.conf.rpmnew"), "not toml").unwrap();
+        let categories = Config::load(&main).unwrap().categories;
+        assert!(categories.len() == 1 && categories[0].name == "my-receipts_2" && categories[0].probability == 0.7);
+
+        for (file, text) in [
+            ("bad.conf", good.replace("enabled = true\n", "")),
+            ("bad.conf", good.replace("0.7", "0.4")),
+            ("bad.conf", good.replace("0.7", "1.5")),
+            ("bad.conf", good.replace("Invoices and receipts", " ")),
+            ("bad.conf", good.replace("Invoices and receipts", &"long ".repeat(61))),
+            ("bad.conf", good.replace("Invoices and", "Invoices\\nand")),
+            ("bad.conf", format!("points = 1.0\n{good}")),
+            // Would be taken for a header of its own, or for no category.
+            ("Bad.conf", good.to_owned()),
+            ("a b.conf", good.to_owned()),
+            ("other.conf", good.to_owned()),
+        ] {
+            std::fs::write(directory.join(file), &text).unwrap();
+            let error = format!("{:#}", Config::load(&main).unwrap_err());
+            assert!(error.contains(file), "{text}: {error}");
+            std::fs::remove_file(directory.join(file)).unwrap();
+        }
+        for number in 0..MAX_CATEGORIES {
+            std::fs::write(directory.join(format!("more{number}.conf")), good).unwrap();
+        }
+        let error = format!("{:#}", Config::load(&main).unwrap_err());
+        assert!(error.contains("11 categories are enabled"), "{error}");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

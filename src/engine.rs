@@ -49,6 +49,10 @@ pub struct Verdict {
     pub auth: AuthResults,
     /// `None` if the model failed or was not needed.
     pub opinion: Option<Opinion>,
+    /// The category to name in a header, if the message is delivered.
+    kind: Option<String>,
+    /// Why the model could not be asked for one, though it judged the message.
+    pub category_error: Option<String>,
     pub model_error: Option<String>,
     pub model_time: Duration,
     /// The model was asked the same not long ago, and not again.
@@ -66,6 +70,10 @@ pub struct Verdict {
 /// Probability of phishing or a scam from which earlier mail counts for
 /// nothing: the account of a known sender may have been taken over.
 const FRAUD: f64 = 0.5;
+/// Probability of phishing or a scam, or of text meant to influence a filter,
+/// from which no category is named: a folder must not make doubtful mail look
+/// like any other, and the sender must not choose it.
+const DOUBT: f64 = 0.2;
 
 pub struct Engine {
     authenticator: Authenticator,
@@ -86,7 +94,7 @@ impl Engine {
             blocklists: Blocklists::new(config.blocklists, authenticator.resolver().clone()),
             authenticator,
             on_failure: config.model.on_failure,
-            llm: Llm::new(config.model)?,
+            llm: Llm::new(config.model, config.categories)?,
             actions: config.actions,
             scores: config.scores,
         })
@@ -144,15 +152,24 @@ impl Engine {
         let model_time = started.elapsed();
         let pictures = if certain { 0 } else { content.pictures.len() };
         let (mut pictures_read, mut pictures_error) = (0, None);
+        let (mut category, mut category_error) = (None, None);
         let (opinion, model_error) = match result {
             Some(Ok(answer)) => {
                 pictures_read = answer.pictures_read;
                 pictures_error = answer.pictures_error.map(|error| format!("{error:#}"));
+                match answer.category {
+                    Ok(answer) => category = answer,
+                    Err(error) => category_error = Some(format!("{error:#}")),
+                }
                 (Some(answer.opinion), None)
             }
             Some(Err(error)) => (None, Some(format!("{error:#}"))),
             None => (None, None),
         };
+        // The sender writes the text the category comes from.
+        let doubtful = evidence.strong
+            || opinion.is_none_or(|opinion| opinion.phishing + opinion.scam >= DOUBT || opinion.manipulation >= DOUBT);
+        let kind = category.filter(|_| !doubtful);
         if let Some(opinion) = &opinion {
             evidence.add_opinion(&self.scores, opinion);
         }
@@ -175,6 +192,8 @@ impl Engine {
             score,
             findings,
             auth,
+            kind,
+            category_error,
             opinion,
             model_error,
             model_time,
@@ -192,14 +211,15 @@ impl Engine {
     async fn ask(&self, pictures: &[Picture], describe: impl Fn(usize) -> String) -> (Result<Answer>, bool) {
         let Some(history) = &self.history else { return (self.llm.ask(pictures, describe).await, false) };
         let question = self.llm.key(&describe(self.llm.max_text()), pictures);
-        if let Some(opinion) = history.answer(question).await {
-            return (Ok(Answer { opinion, pictures_read: 0, pictures_error: None }), true);
+        if let Some((opinion, category)) = history.answer(question).await {
+            return (Ok(Answer { opinion, category: Ok(category), pictures_read: 0, pictures_error: None }), true);
         }
         let result = self.llm.ask(pictures, describe).await;
         if let Ok(answer) = &result
             && answer.is_final()
+            && let Ok(category) = &answer.category
         {
-            history.keep_answer(question, answer.opinion).await;
+            history.keep_answer(question, answer.opinion, category.clone()).await;
         }
         (result, false)
     }
@@ -359,6 +379,12 @@ impl Verdict {
         }
     }
 
+    /// The category to name in a header, only for mail that is delivered
+    /// unmarked: what is marked belongs with the spam.
+    pub fn category(&self) -> Option<&str> {
+        self.kind.as_deref().filter(|_| self.action == Action::Accept)
+    }
+
     /// `name=points` list for logs and headers.
     pub fn details(&self) -> String {
         let list: Vec<String> =
@@ -470,6 +496,7 @@ mod tests {
             correspondent: true,
             earlier: Some(Earlier { good: 20, bad: 0, days: 60 }),
             proven: true,
+            looked_up: true,
             days: 90,
         };
         let total = |strong, opinion: Option<Opinion>| {

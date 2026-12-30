@@ -1,4 +1,4 @@
-.TH AIMILTER.CONF 5 2026-12-26 "aimilter 1.0.0" "File Formats"
+.TH AIMILTER.CONF 5 2026-12-30 "aimilter 1.0.0" "File Formats"
 .SH NAME
 aimilter.conf \- configuration of aimilter
 .SH SYNOPSIS
@@ -7,6 +7,8 @@ aimilter.conf \- configuration of aimilter
 .I /etc/aimilter/scores/*.conf
 .br
 .I /etc/aimilter/blocklists/*.conf
+.br
+.I /etc/aimilter/categories/*.conf
 .SH DESCRIPTION
 The files are written in TOML.
 Text is quoted, numbers of points have a decimal point, and lines starting with
@@ -71,6 +73,8 @@ and forgotten when the service stops.
 A damaged file is renamed to end in
 .I .broken
 and replaced by an empty one.
+A newer version of aimilter may change the file, and older ones cannot use it
+then.
 The file cannot grow beyond 4 GB: when it is full, the entries that would expire
 first are dropped.
 .IP
@@ -357,6 +361,64 @@ for domains.
 .PP
 Answers meaning that a list refuses this DNS server are not treated as listings.
 A list that contains everything is ignored.
+.SH CATEGORIES
+Every file ending in
+.I .conf
+in the directory
+.I categories
+describes one kind of mail that mail programs can sort into a folder.
+A message of that kind gets the header X\-AIMilter\-Category with the file name
+without its ending, which may contain small letters, digits, \(lq\-\(rq and
+\(lq_\(rq, 32 at most.
+The name
+.I other
+is taken: it stands for mail of no category.
+.PP
+These files come with aimilter, all off:
+.TP
+.I newsletter.conf
+News and articles that go to many readers at once.
+.TP
+.I promotion.conf
+Advertising of companies and shops that is not taken for spam.
+.TP
+.I notification.conf
+Automatic notices that only report something.
+Login codes and security warnings are left in the inbox.
+.TP
+.I receipt.conf
+Invoices, receipts and confirmations of orders, bookings and deliveries.
+.TP
+.I social.conf
+Notices of social networks and forums.
+.PP
+All settings are required:
+.TP
+.B enabled
+Whether the model is asked about this category.
+At most 10 can be enabled.
+.TP
+.B description
+What the model is told about this kind of mail, in one line of at most 300
+characters.
+.TP
+.B probability
+How sure the model must be, from 0.5 to 1.0.
+Below it, the message gets no header.
+.PP
+The model is asked one more question in the same request, about all enabled
+categories at once, and names the most probable one.
+There is no header if the message is marked as spam, if the model gives 20 % or
+more to phishing and scam together or to an attempt to influence a filter, or if
+there is strong evidence against the message, as for
+.B legitimate_credit
+in
+.IR model.conf .
+In dry\-run mode only the log shows the category.
+.PP
+The score does not depend on categories.
+If the model gives no usable answer about them, its other answers count as always,
+and the log has a warning.
 .SH EXAMPLES
 A small configuration:
 .PP
@@ -385,6 +447,18 @@ enabled = true
 type = "ip"
 zone = "bl.example.org"
 points = 3.0
+.EE
+.RE
+.PP
+A category of your own,
+.IR /etc/aimilter/categories/ticket.conf ,
+for the header X\-AIMilter\-Category: ticket:
+.PP
+.RS 4
+.EX
+enabled = true
+description = "A notice of our helpdesk about a support ticket"
+probability = 0.8
 .EE
 .RE
 .SH SEE ALSO

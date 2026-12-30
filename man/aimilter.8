@@ -1,4 +1,4 @@
-.TH AIMILTER 8 2026-12-27 "aimilter 1.0.0" "System Administration"
+.TH AIMILTER 8 2026-12-30 "aimilter 1.0.0" "System Administration"
 .SH NAME
 aimilter \- antispam milter using a local decision model
 .SH SYNOPSIS
@@ -46,6 +46,9 @@ Every finding is worth a number of points.
 The sum decides whether the message is accepted, marked, delayed or
 rejected.
 .PP
+If you like, it also names the kind of mail, such as newsletter or receipt, in a
+header, so that mail programs can sort it into folders.
+.PP
 Mail from authenticated users and from trusted networks is not checked.
 It shows whom your users write to.
 This, and what earlier mail of a sender was like, is kept in a database and
@@ -73,6 +76,8 @@ SIGHUP has no effect; restart the service to use changed settings.
 .B check
 Read the configuration, ask every enabled blocklist for its test entry and
 ask the model about a short and a very long text and a small picture.
+If a category is enabled, this also shows whether the model answers about
+categories.
 Use it after every change of the configuration.
 .TP
 .BI scan " message"
@@ -95,8 +100,11 @@ Show the commands and their options.
 Configuration file.
 Default:
 .IR /etc/aimilter/aimilter.conf .
-Blocklists are read from the directory
+Scores, blocklists and categories are read from the directories
+.IR scores ,
 .I blocklists
+and
+.I categories
 next to it.
 .TP
 .BR \-h ", " \-\-help
@@ -138,6 +146,16 @@ instead of checking the messages again.
 The action, the score and all findings with their points.
 Added to every checked message that is not refused.
 .TP
+.B X\-AIMilter\-Category
+The kind of mail, such as newsletter or receipt, so that mail programs can sort
+it into a folder.
+Only for the categories enabled in the directory
+.IR categories ,
+see
+.BR aimilter.conf (5),
+and only for messages that are delivered without being marked as spam.
+Not added in dry\-run mode: the log then shows the category.
+.TP
 .B X\-Spam\-Flag
 Set to YES if the action is
 .BR mark_as_spam .
@@ -150,6 +168,7 @@ Headers with these names that arrive with a message are removed, so that a
 sender cannot forge a result.
 X\-Spam\-Flag is left alone in dry\-run mode, and Authentication\-Results of
 other servers always are.
+Mail of users and from trusted networks is not checked and keeps all its headers.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -158,7 +177,8 @@ Success.
 .B 1
 The configuration is wrong, a file cannot be read, or the model does not answer
 .RB ( check " and " calibrate ).
-A blocklist that does not work is reported by
+A blocklist that does not work, or a model that gives no usable answer about
+categories, is reported by
 .B check
 but is not an error.
 .TP
@@ -175,6 +195,9 @@ Points for each finding, one file for each kind.
 .TP
 .I /etc/aimilter/blocklists/*.conf
 DNS blocklists, one file each, all off by default.
+.TP
+.I /etc/aimilter/categories/*.conf
+Kinds of mail to sort into folders, one file each, all off by default.
 .TP
 .I /run/aimilter.sock
 Unix socket for the mail server.
@@ -208,6 +231,17 @@ Suggest thresholds from two Maildir folders:
 .RS 4
 .EX
 aimilter calibrate \-\-ham ~/Maildir/.Good \-\-spam ~/Maildir/.Junk
+.EE
+.RE
+.PP
+Sort newsletters into a folder, with a Sieve rule:
+.PP
+.RS 4
+.EX
+require ["fileinto"];
+if header :is "X\-AIMilter\-Category" "newsletter" {
+    fileinto "Newsletters";
+}
 .EE
 .RE
 .PP

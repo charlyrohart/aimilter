@@ -16,7 +16,8 @@
 - New findings in `scores/history.conf`, all taking points off: the message
   answers one of your users, the recipient has written to the sender, or the
   sender has written before.
-- The model is told what is known about the sender.
+- The model is told what is known about the sender, and how far the records go
+  back if something is missing from them.
 - The model is asked what the sender wants, not how the message is written.
   Mail that tries to sell or promote something the recipient did not ask for is
   spam, however polite it is, and whether or not it has a way to unsubscribe or
@@ -27,6 +28,13 @@
   messages that have hardly any text. There is nothing to set: aimilter finds out
   by itself whether the model reads them, and `aimilter check` shows it. The
   recommended model reads text only.
+- Categories: the header `X-AIMilter-Category` names the kind of a message, so
+  that mail programs can sort mail into folders. Newsletters, advertising,
+  automatic notices, receipts and notices of social networks each have a file in
+  the new directory `/etc/aimilter/categories/`, and you can add your own. All
+  are off by default. With one or more switched on, the model gets one more
+  question in the same request. A header of this name that comes with mail from
+  outside is removed.
 - When it stops, the service gives messages being checked 35 seconds instead of 20.
 - Senders that passed greylisting are remembered across restarts, for 30 days
   instead of 35.

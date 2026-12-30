@@ -28,7 +28,7 @@ const OWN_MEMORY: usize = 256 << 10;
 const SHARED_MEMORY: usize = 512 << 20;
 const MEMORY_STEP: usize = 1 << 20;
 /// Headers only this milter may set.
-const RESULT_HEADERS: [&str; 3] = ["X-AIMilter", "Authentication-Results", "X-Spam-Flag"];
+const RESULT_HEADERS: [&str; 4] = ["X-AIMilter", "X-AIMilter-Category", "Authentication-Results", "X-Spam-Flag"];
 /// Nobody sends this many by accident, and removing them keeps the MTA busy.
 const MAX_FORGED: usize = 1000;
 /// Must stay reachable, also for those whose mail is taken for spam (RFC 5321
@@ -471,6 +471,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
         if let Some(error) = &verdict.model_error {
             warn!(queue_id = ?message.queue_id, "model not used: {error}");
         }
+        if let Some(error) = &verdict.category_error {
+            warn!(queue_id = ?message.queue_id, "no category: {error}");
+        }
         // Debug formatting escapes control characters chosen by the sender.
         info!(
             queue_id = ?message.queue_id,
@@ -482,6 +485,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
             dry_run = self.settings.dry_run,
             score = format_args!("{:.1}", verdict.score),
             findings = %verdict.details(),
+            category = verdict.category().map(tracing::field::display),
             model_ms = verdict.model_time.as_millis() as u64,
             "checked"
         );
@@ -534,6 +538,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
             let mode = if dry_run { "; dry_run=yes" } else { "" };
             let details = verdict.details().replace(' ', "\n\t");
             insert("X-AIMilter", format!("{}; score={:.1}{mode};\n\t{details}", verdict.action, verdict.score));
+            // Rules of mail programs act on these two, so not during a trial.
+            if !dry_run && let Some(category) = verdict.category() {
+                insert("X-AIMilter-Category", category.into());
+            }
             if !dry_run && verdict.action == Action::MarkAsSpam {
                 insert("X-Spam-Flag", "YES".into());
             }
@@ -604,12 +612,13 @@ mod tests {
             ("Subject", " Hello"),
             ("authentication-results", " MX.example.com; dmarc=pass"),
             ("x-aimilter", " accept"),
+            ("X-AIMilter-Category", " invoice"),
             ("X-Spam-Flag", " NO"),
         ] {
             results.add(name.as_bytes(), value.as_bytes(), "mx.example.com");
         }
         let delete = |index, name: &str| Reply::DeleteHeader { index, name: name.into() };
-        let expected = [delete(1, "X-Spam-Flag"), delete(2, "X-AIMilter"), delete(2, "Authentication-Results"), delete(1, "X-AIMilter")];
+        let expected = [delete(1, "X-Spam-Flag"), delete(1, "X-AIMilter-Category"), delete(2, "X-AIMilter"), delete(2, "Authentication-Results"), delete(1, "X-AIMilter")];
         assert_eq!(results.deletions(false).collect::<Vec<_>>(), expected);
         assert_eq!(results.deletions(true).collect::<Vec<_>>(), expected[1..]);
     }
