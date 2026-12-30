@@ -304,7 +304,7 @@ fn max_message_size() -> usize {
     50 * 1024 * 1024
 }
 fn model_timeout() -> Duration {
-    Duration::from_secs(10)
+    Duration::from_secs(15)
 }
 fn max_concurrent() -> usize {
     4
@@ -516,6 +516,8 @@ mod tests {
         assert_eq!(config.actions.all(), Actions::default().all());
         assert_eq!(config.milter.socket_mode, socket_mode());
         assert_eq!(config.log_level, LogLevel::default());
+        assert_eq!(config.model.timeout, model_timeout());
+        assert!(include_str!("../man/aimilter.conf.5").contains(&format!("\n.BR timeout \" (\\(dq{:?}\\(dq)\"\n", model_timeout())));
         let Listen::Unix(socket) = &config.milter.listen[0] else { panic!("no Unix socket") };
         let socket = socket.display().to_string();
         for text in [include_str!("../man/aimilter.8"), include_str!("../docs/installation.md")] {
@@ -560,7 +562,7 @@ mod tests {
         let Actions { mark_as_spam: Some(mark), greylist: Some(greylist), reject: Some(reject), .. } = Actions::default() else {
             panic!("an action is off")
         };
-        for page in [include_str!("../README.md"), include_str!("../docs/installation.md")] {
+        for page in [include_str!("../README.md"), include_str!("../docs/installation.md"), include_str!("../etc/scores/README.md")] {
             for range in [format!("below {mark}"), format!("{mark} to {greylist}"), format!("{greylist} to {reject}"), format!("from {reject}")] {
                 assert!(page.contains(&format!("\n| {range} | ")), "{range} in the table of actions");
             }
@@ -580,6 +582,11 @@ mod tests {
         for name in names {
             assert!(manifest.contains(&format!("\"/etc/aimilter/blocklists/{name}.conf\"")), "{name}");
         }
+        for Blocklist { name, kind, points, .. } in &config.blocklists {
+            let kind = if *kind == BlocklistKind::Ip { "ip" } else { "domain" };
+            let row = format!("\n| `{name}.conf` | {kind} | {points:.1} | ");
+            assert!(include_str!("../etc/blocklists/README.md").contains(&row), "{name} in the README");
+        }
         assert!(config.blocklists.iter().all(|list| !list.enabled));
     }
 
@@ -595,8 +602,22 @@ mod tests {
             for page in [include_str!("../docs/tuning.md"), include_str!("../man/aimilter.conf.5")] {
                 assert!(page.contains(name), "{name} in the documentation");
             }
+            let row = format!("\n| `{name}.conf` | ");
+            assert!(include_str!("../etc/categories/README.md").contains(&row), "{name} in the README");
         }
         assert!(config.categories.iter().all(|category| !category.enabled));
+    }
+
+    /// What people copy from the READMEs must work.
+    #[test]
+    fn examples_in_the_readmes_are_valid() {
+        let example = |page: &str| -> String {
+            let start = page.find("    enabled = true\n").unwrap();
+            let lines = page[start..].lines().take_while(|line| line.starts_with("    "));
+            lines.flat_map(|line| [line.trim_start(), "\n"]).collect()
+        };
+        Category::parse("ticket".into(), &example(include_str!("../etc/categories/README.md"))).unwrap();
+        Blocklist::parse("example".into(), &example(include_str!("../etc/blocklists/README.md"))).unwrap();
     }
 
     #[test]
@@ -652,6 +673,7 @@ mod tests {
             assert!(text.contains(&format!("\n{setting} = {points:.1}\n")), "{name}");
             // The DEB package must know every configuration file.
             assert!(include_str!("../Cargo.toml").contains(&format!("\"/etc/aimilter/scores/{file}.conf\"")), "{file}");
+            assert!(include_str!("../etc/scores/README.md").contains(&format!("\n| `{file}.conf` | ")), "{file} in the README");
         }
     }
 

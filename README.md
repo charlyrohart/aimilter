@@ -159,6 +159,10 @@ only does so once you put the `#` back.
 | `/var/log/aimilter/aimilter.log` | One line per message, rotated weekly |
 | `/var/lib/aimilter/db.sqlite` | What aimilter remembers about senders, for six months at most |
 
+Each of the three directories has a `README.md` that explains its files and how to
+use them: [scores](etc/scores/README.md), [blocklists](etc/blocklists/README.md)
+and [categories](etc/categories/README.md).
+
 ## Documentation
 
 | Guide | What it covers |

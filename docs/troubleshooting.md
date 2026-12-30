@@ -41,7 +41,7 @@ the answer of the model, and mail that was not checked.
 |---|---|
 | `Connection refused` | The model server is not running, or listens only on its own machine. See [installation](installation.md). |
 | `busy with other messages` | Much mail at once. If it happens often, raise `max_concurrent` or use a faster model. |
-| `no answer within 10s` | The model is loading or overloaded. With Ollama, set `keep_alive`; with [LM Studio](installation.md#lm-studio), load the model yourself. Otherwise raise `timeout` or lower `max_concurrent`. |
+| `no answer within 15s` | The model is loading or overloaded. With Ollama, set `keep_alive`; with [LM Studio](installation.md#lm-studio), load the model yourself. Otherwise raise `timeout` or lower `max_concurrent`. |
 | `server answered 404` | The model is not installed, or the server does not offer `/v1/systemone`. Ollama needs version 0.35 or later. |
 | `server answered 401` or `403` | `api_key` is missing or wrong. |
 | `TOO LITTLE ROOM` in `aimilter check` | The context or the batch size of the model is too small for long messages, so it only sees part of them. The next line shows the reason the server gave. See [installation](installation.md#1-prepare-the-model). |

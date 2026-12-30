@@ -35,6 +35,10 @@
   are off by default. With one or more switched on, the model gets one more
   question in the same request. A header of this name that comes with mail from
   outside is removed.
+- The directories `scores`, `blocklists` and `categories` each have a `README.md`
+  that explains the files in them and how to use them.
+- The model gets 15 seconds for an answer by default instead of 10. An
+  `aimilter.conf` that sets `timeout` keeps its value.
 - When it stops, the service gives messages being checked 35 seconds instead of 20.
 - Senders that passed greylisting are remembered across restarts, for 30 days
   instead of 35.
