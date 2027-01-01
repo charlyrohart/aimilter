@@ -153,7 +153,7 @@ footer span { margin-right: auto; }
       <h1>Spam filtering that understands the message</h1>
       <p class="lead">Spammers change their words. What they want stays the same. aimilter brings AI classification to Postfix and Sendmail: a small decision model on your own hardware reads the message and tells spam, phishing and scams from real mail.</p>
       <div class="actions">
-        <a class="button main" href="https://github.com/charlyrohart/aimilter/releases/latest">Download RPM or DEB</a>
+        <a class="button main" href="#install">Install with dnf or apt</a>
         <a class="button" href="https://github.com/charlyrohart/aimilter/blob/main/docs/installation.md">Installation guide</a>
       </div>
       <p class="fine">Free and open source under the Apache 2.0 license. No cloud service, no account.</p>
@@ -323,15 +323,21 @@ if header :is "X-AIMilter-Category" "newsletter" {
       <div class="two">
         <div>
           <div class="box"><p>1. Get the recommended model, with Ollama 0.35 or later</p><pre tabindex="0"><code>ollama pull nemotron-3.5-decision:8b</code></pre></div>
-          <div class="box"><p>2. Install the downloaded package</p><pre tabindex="0"><code># Fedora, RHEL
-sudo dnf install ./aimilter-*.rpm
-# Debian, Ubuntu
-sudo apt install ./aimilter_*.deb</code></pre></div>
+          <div class="box"><p>2. Install on Fedora or RHEL</p><pre tabindex="0"><code>sudo curl -fo /etc/yum.repos.d/aimilter.repo \
+  https://charlyrohart.github.io/aimilter/aimilter.repo
+sudo dnf install aimilter</code></pre></div>
+          <div class="box"><p>Or on Debian or Ubuntu</p><pre tabindex="0"><code>sudo curl -fo /etc/apt/keyrings/aimilter.asc \
+  https://dl.cloudsmith.io/public/charlyrohart/aimilter/gpg.key
+sudo curl -fo /etc/apt/sources.list.d/aimilter.sources \
+  https://charlyrohart.github.io/aimilter/aimilter.sources
+sudo apt update
+sudo apt install aimilter</code></pre></div>
+          <p class="fine">Updates then come with those of your system. The packages are signed. You can also <a href="https://github.com/charlyrohart/aimilter/releases/latest">download an RPM or DEB</a>.</p>
+        </div>
+        <div>
           <div class="box"><p>3. Set <code>url</code> in the configuration, then check and start</p><pre tabindex="0"><code>sudo aimilter check
 sudo systemctl enable aimilter
 sudo systemctl restart aimilter</code></pre></div>
-        </div>
-        <div>
           <div class="box"><p>4. Connect Postfix, in main.cf</p><pre tabindex="0"><code>smtpd_milters = inet:127.0.0.1:8896
 milter_default_action = accept</code></pre></div>
           <div class="box"><p>Or Sendmail, in sendmail.mc</p><pre tabindex="0"><code>INPUT_MAIL_FILTER(`aimilter', `S=inet:8896@127.0.0.1, T=R:60s;E:5m')dnl</code></pre></div>
@@ -371,6 +377,7 @@ milter_default_action = accept</code></pre></div>
     <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/how-it-works.md">How it works</a>
     <a href="https://github.com/charlyrohart/aimilter/blob/main/docs/troubleshooting.md">Troubleshooting</a>
     <a href="https://github.com/charlyrohart/aimilter/issues">Report a problem</a>
+    <a href="https://cloudsmith.com">Package hosting by Cloudsmith</a>
   </div>
 </footer>
 

@@ -23,6 +23,8 @@ pub struct Links {
     pub ip_address: bool,
     /// Uses foreign letters that look like Latin ones.
     pub lookalike: bool,
+    /// There were more links or hosts than are kept, so `hosts` is not all.
+    pub left_out: bool,
     /// How many of the hosts belong to links that can be clicked.
     shown: usize,
     /// Links that cannot be clicked, and links that can.
@@ -57,10 +59,27 @@ impl Links {
         self.hosts.iter().filter_map(|host| registrable(host))
     }
 
+    /// Whether any link goes to `domain`, a registrable one, and where the
+    /// others go: their registrable domains, or the host where there is none,
+    /// as for an address.
+    pub fn compared_with(&self, domain: &str) -> (bool, Vec<String>) {
+        let (mut inside, mut outside) = (false, Vec::new());
+        for host in &self.hosts {
+            let name = registrable(host).unwrap_or_else(|| host.clone());
+            if name == domain {
+                inside = true;
+            } else if !outside.contains(&name) {
+                outside.push(name);
+            }
+        }
+        (inside, outside)
+    }
+
     fn add_url(&mut self, url: &Url, shown: bool) {
         let count = &mut self.counts[usize::from(shown)];
         *count += 1;
         if *count > MAX_LINKS {
+            self.left_out = true;
             return;
         }
         self.deceptive |= url.username().contains('.') || url.username().contains("%2E");
@@ -88,8 +107,14 @@ impl Links {
             Some(at) if !shown || at < self.shown => return,
             Some(at) => _ = self.hosts.remove(at),
             None if self.hosts.len() < MAX_HOSTS => {}
-            None if shown && self.shown < MAX_HOSTS => _ = self.hosts.pop(),
-            None => return,
+            None if shown && self.shown < MAX_HOSTS => {
+                self.left_out = true;
+                self.hosts.pop();
+            }
+            None => {
+                self.left_out = true;
+                return;
+            }
         }
         let at = if shown { self.shown } else { self.hosts.len() };
         self.hosts.insert(at, host);
@@ -244,6 +269,20 @@ mod tests {
         let links = html(&format!("{empty}<a href='https://evil.net'>here</a><a href='https://good7.com'>there</a>"));
         assert_eq!(links.hosts.len(), MAX_HOSTS);
         assert_eq!(links.hosts[..3], ["evil.net", "good7.com", "good0.com"]);
+        assert!(links.left_out);
+    }
+
+    #[test]
+    fn links_are_compared_with_the_domain_of_the_sender() {
+        let links = html("<a href='https://docs.github.com/a'>x</a><a href='https://GitHub.com./b'>y</a>");
+        assert_eq!(links.compared_with("github.com"), (true, vec![]));
+        assert!(!links.left_out);
+        let links = html(
+            "<a href='https://github.com.evil.net/'>x</a><a href='https://evil.github.io/'>x</a>\
+             <a href='http://93.184.215.14/'>x</a><a href='https://www.evil.net/'>x</a>",
+        );
+        assert_eq!(links.compared_with("github.com"), (false, vec!["evil.net".into(), "evil.github.io".into(), "93.184.215.14".into()]));
+        assert_eq!(Links::default().compared_with("github.com"), (false, vec![]));
     }
 
     #[test]

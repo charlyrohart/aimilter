@@ -39,8 +39,11 @@ lto = "thin"
 strip = true
 
 # Build the packages with package.sh; it fills in the library versions ($auto).
+# Raise "revision" (DEB) and "release" (RPM) together for every publication of the
+# same version: dnf and apt only update to a higher number. Back to 1 with a new one.
 
 [package.metadata.deb]
+revision = "2"
 maintainer = "aimilter contributors"
 section = "mail"
 priority = "optional"
@@ -100,6 +103,7 @@ maintainer-scripts = "pkg/deb"
 systemd-units = { unit-name = "aimilter", unit-scripts = "pkg" }
 
 [package.metadata.generate-rpm]
+release = "2"
 summary = "Antispam milter for Postfix and Sendmail using local decision models"
 assets = [
     { source = "target/release/aimilter", dest = "/usr/bin/aimilter", mode = "755" },

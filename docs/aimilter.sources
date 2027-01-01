@@ -1,0 +1,7 @@
+# Packages of aimilter for Debian, Ubuntu and similar. The same for all of them.
+# https://charlyrohart.github.io/aimilter/#install
+Types: deb
+URIs: https://dl.cloudsmith.io/public/charlyrohart/aimilter/deb/debian
+Suites: any-version
+Components: main
+Signed-By: /etc/apt/keyrings/aimilter.asc

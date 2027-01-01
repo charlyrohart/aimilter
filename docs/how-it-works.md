@@ -98,6 +98,17 @@ there is one. Text that is not displayed and the text of attached messages follo
 separately and are marked as such. Invisible characters are removed, and long texts
 are shortened in the middle.
 
+It is also told which domain these checks prove and where the links go, for
+example "github.com; all links in the email go to it" or "microsoft.com; links in
+the email also go to live.com, aka.ms". aimilter works out the registered part of
+each name, because a model gets that wrong: `microsoft.com.evil.net` is `evil.net`.
+Which domains belong to which company is left to the model. If it knows a proven
+domain as the organisation's own, that organisation is writing, and its invoice or
+security warning is not a forgery. This takes no points off by itself. Anybody can
+prove a domain of their own, and well-known services pass on what strangers write,
+such as comments, shared files and payment requests: the model still judges what
+the message wants.
+
 About the sender it is told, for example, "the recipient has written to this
 sender" or "no record that the recipient has written to this sender; no record of
 an earlier message from this sender to the recipient; records go back 90 days".

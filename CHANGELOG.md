@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A package repository for `dnf` and `apt`: updates of aimilter now come with
+  those of your system. See the [installation guide](docs/installation.md#2-install-the-package).
 - A database, `/var/lib/aimilter/db.sqlite`, keeps what aimilter knows about
   senders. Addresses are stored as hashes, no text is stored, and everything is
   deleted after six months at most. Set `db_file` in `aimilter.conf` to use it:
@@ -18,6 +20,11 @@
   sender has written before.
 - The model is told what is known about the sender, and how far the records go
   back if something is missing from them.
+- The model is told which domain the sender checks prove, such as
+  `microsoft.com` for mail from `accountprotection.microsoft.com`, and whether
+  the links go to that domain or to others. If it knows the domain as the
+  organisation's own, an invoice or a security warning from it is not a
+  forgery. Genuine mail of well-known companies is less easily taken for a scam.
 - The model is asked what the sender wants, not how the message is written.
   Mail that tries to sell or promote something the recipient did not ask for is
   spam, however polite it is, and whether or not it has a way to unsubscribe or

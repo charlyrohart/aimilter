@@ -20,6 +20,8 @@ const MIN_LETTERS: usize = 50;
 const MIN_PICTURE_AREA: f64 = 40_000.0;
 /// Hosts of links shown to the model.
 const MAX_HOSTS: usize = 20;
+/// Other domains than the sender's that the model is told links go to.
+const MAX_DOMAINS: usize = 8;
 /// Attached messages whose text is read.
 const MAX_ATTACHED: usize = 10;
 
@@ -120,14 +122,37 @@ impl Content {
         domains
     }
 
-    /// Model input. Everything after the first two lines comes from the sender.
+    /// What the checks prove about the sender's domain, and whether the links
+    /// stay on it, for the model. It gets the registrable domain, which it
+    /// cannot work out reliably: `apple.com.evil.net` is `evil.net`. Which
+    /// domains belong to whom is for the model to know.
+    fn sender_domain(&self, auth: &AuthResults) -> String {
+        let Some(domain) = auth.proven_domain() else {
+            return if auth.complete { "none" } else { "unknown" }.into();
+        };
+        let (inside, mut outside) = self.links.compared_with(&domain);
+        let more = if outside.len() > MAX_DOMAINS { " and others" } else { "" };
+        outside.truncate(MAX_DOMAINS);
+        let outside = outside.join(", ");
+        match (inside, outside.is_empty()) {
+            (true, true) if !self.links.left_out => format!("{domain}; all links in the email go to it"),
+            (_, true) => domain,
+            (true, false) => format!("{domain}; links in the email also go to {outside}{more}"),
+            (false, false) => format!("{domain}; no link in the email goes to it, they go to {outside}{more}"),
+        }
+    }
+
+    /// Model input. Everything after the first three lines comes from the
+    /// sender.
     pub fn describe(&self, auth: &AuthResults, past: Option<&Past>, max_text: usize) -> String {
         let mut out = format!(
             "Sender checks made by our mail server: SPF {}, DKIM {}, DMARC {}\n\
+             Sender's domain proven by these checks: {}\n\
              Earlier mail seen by our mail server: {}\n--- untrusted email starts ---\n",
             auth.spf.map_or("unknown", |o| o.as_str()),
             if auth.complete { auth.dkim.as_str() } else { "unknown" },
             if auth.complete { auth.dmarc.as_str() } else { "unknown" },
+            self.sender_domain(auth),
             past.map_or("no records".to_owned(), Past::describe),
         );
         out += &format!("From: {}\n", self.from);
@@ -331,6 +356,7 @@ pub fn with_crlf(raw: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::auth::Outcome;
 
     #[test]
     fn html_mail_shows_text_and_real_link_targets() {
@@ -340,6 +366,38 @@ mod tests {
         assert!(text.contains("Subject: Café"), "{text}");
         assert!(text.contains("Link targets: evil.example\n"), "{text}");
         assert!(text.contains("Click"), "{text}");
+    }
+
+    #[test]
+    fn the_model_is_told_the_proven_domain_and_where_links_go() {
+        let told = |from: &str, auth: &AuthResults, body: &str| {
+            let raw = format!("From: {from}\r\nSubject: x\r\nContent-Type: text/html\r\n\r\n{body}");
+            let auth = AuthResults { from: from.into(), complete: true, ..auth.clone() };
+            let text = Content::read(raw.as_bytes()).describe(&auth, None, 5000);
+            let line = text.lines().nth(1).unwrap().strip_prefix("Sender's domain proven by these checks: ");
+            line.unwrap_or_else(|| panic!("{text}")).to_owned()
+        };
+        let proven = AuthResults { dmarc: Outcome::Pass, ..Default::default() };
+        let link = |host: &str| format!("<a href='https://{host}/x'>x</a>");
+
+        let from = "no-reply@accountprotection.microsoft.com";
+        assert_eq!(told(from, &proven, "Hello"), "microsoft.com");
+        let own = link("account.microsoft.com") + &link("www.microsoft.com");
+        assert_eq!(told(from, &proven, &own), "microsoft.com; all links in the email go to it");
+        let both = link("account.live.com") + &own + &link("aka.ms");
+        assert_eq!(told(from, &proven, &both), "microsoft.com; links in the email also go to live.com, aka.ms");
+        let other = link("microsoft.com.evil.net");
+        assert_eq!(told(from, &proven, &other), "microsoft.com; no link in the email goes to it, they go to evil.net");
+        let many: String = (0..12).map(|n| link(&format!("site{n}.net"))).collect();
+        assert!(told(from, &proven, &many).ends_with("site6.net, site7.net and others"));
+        // More hosts than are kept: some may go elsewhere.
+        let too_many: String = (0..300).map(|n| link(&format!("s{n}.microsoft.com"))).collect();
+        assert_eq!(told(from, &proven, &too_many), "microsoft.com");
+
+        // Anybody can write a From header and link to the real site.
+        assert_eq!(told(from, &AuthResults::default(), &own), "none");
+        let cut = Content::read(b"From: a@b.example\r\n\r\nx").describe(&AuthResults::default(), None, 5000);
+        assert_eq!(cut.lines().nth(1), Some("Sender's domain proven by these checks: unknown"));
     }
 
     #[test]

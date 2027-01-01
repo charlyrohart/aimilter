@@ -332,10 +332,16 @@ impl AuthResults {
     /// as above, or because SPF passed for its domain. A domain without a
     /// DMARC record is no less known for that.
     pub fn proven_from(&self) -> Option<&str> {
+        self.proven_domain().map(|_| self.from.as_str())
+    }
+
+    /// The registrable domain of that address: `microsoft.com` for
+    /// `accountprotection.microsoft.com`.
+    pub fn proven_domain(&self) -> Option<String> {
         let domain = |name: &str| registrable(name).filter(|_| !self.from_ambiguous);
         let from = self.from.rsplit_once('@').and_then(|(_, name)| domain(name))?;
         let by_spf = self.spf == Some(Outcome::Pass) && domain(&self.envelope_domain).as_ref() == Some(&from);
-        (self.from_verified() || by_spf).then_some(self.from.as_str())
+        (self.from_verified() || by_spf).then_some(from)
     }
 
     /// Value of the Authentication-Results header.
@@ -393,6 +399,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(auth(Outcome::Pass, "bounces.b.example", &[]).proven_from(), from);
+        assert_eq!(auth(Outcome::Pass, "bounces.b.example", &[]).proven_domain().as_deref(), Some("b.example"));
         assert_eq!(auth(Outcome::Pass, "evil.example", &[]).proven_from(), None, "SPF of another domain");
         assert_eq!(auth(Outcome::SoftFail, "b.example", &[]).proven_from(), None);
         assert_eq!(auth(Outcome::Fail, "evil.example", &["b.example"]).proven_from(), from);

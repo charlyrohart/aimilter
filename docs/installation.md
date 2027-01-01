@@ -62,8 +62,53 @@ port 1234. `lms ls` shows the name of the model:
 There are packages for x86_64 (`amd64`) and arm64 (`aarch64`). They need glibc 2.38 or
 later: Fedora 39, RHEL 10, Debian 13, Ubuntu 24.04 or newer. For older systems, [build the program](../README.md#build) there.
 
+### Fedora, RHEL and similar
+
+    sudo curl -fo /etc/yum.repos.d/aimilter.repo \
+      https://charlyrohart.github.io/aimilter/aimilter.repo
+    sudo dnf install aimilter
+
+At the first installation, `dnf` shows the key that signs the packages and asks
+whether to import it.
+
+### Debian and Ubuntu
+
+    sudo curl -fo /etc/apt/keyrings/aimilter.asc \
+      https://dl.cloudsmith.io/public/charlyrohart/aimilter/gpg.key
+    sudo curl -fo /etc/apt/sources.list.d/aimilter.sources \
+      https://charlyrohart.github.io/aimilter/aimilter.sources
+    sudo apt update
+    sudo apt install aimilter
+
+If `curl` is missing, install it first with `sudo apt install curl`.
+
+### Updates
+
+New versions come with the other updates of your system, and aimilter restarts if
+it is running. To update only aimilter:
+
+    sudo dnf upgrade --refresh aimilter                          # Fedora, RHEL
+    sudo apt update && sudo apt install --only-upgrade aimilter  # Debian, Ubuntu
+
+Files in `/etc/aimilter/` that you have changed are kept. `dnf` puts the new version
+of such a file next to it, with the ending `.rpmnew`; `apt` asks what to do.
+
+If you installed a downloaded package before, add the repository in the same way.
+There is no need to remove anything.
+
+### Without the repository
+
+Download the package for your system from the
+[latest release](https://github.com/charlyrohart/aimilter/releases/latest). You then
+have to look for new versions yourself.
+
     sudo dnf install ./aimilter-*.rpm      # Fedora, RHEL and similar
     sudo apt install ./aimilter_*.deb      # Debian, Ubuntu
+
+### Removing the repository
+
+    sudo rm /etc/yum.repos.d/aimilter.repo                                            # Fedora, RHEL
+    sudo rm /etc/apt/sources.list.d/aimilter.sources /etc/apt/keyrings/aimilter.asc   # Debian, Ubuntu
 
 ## 3. Configure
 

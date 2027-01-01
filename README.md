@@ -10,7 +10,7 @@
 </p>
 <p align="center">
   <a href="https://charlyrohart.github.io/aimilter/">Website</a> ·
-  <a href="https://github.com/charlyrohart/aimilter/releases/latest">Download</a> ·
+  <a href="#quick-start">Quick start</a> ·
   <a href="docs/installation.md">Installation</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="CHANGELOG.md">Changes</a>
@@ -114,11 +114,23 @@ Get the recommended model, here with [Ollama](https://ollama.com):
 
     ollama pull nemotron-3.5-decision:8b
 
-Download a package from the
-[latest release](https://github.com/charlyrohart/aimilter/releases/latest) and install it:
+Add the package repository and install aimilter. On Fedora, RHEL and similar:
 
-    sudo dnf install ./aimilter-*.rpm      # Fedora, RHEL and similar
-    sudo apt install ./aimilter_*.deb      # Debian, Ubuntu
+    sudo curl -fo /etc/yum.repos.d/aimilter.repo \
+      https://charlyrohart.github.io/aimilter/aimilter.repo
+    sudo dnf install aimilter
+
+On Debian and Ubuntu:
+
+    sudo curl -fo /etc/apt/keyrings/aimilter.asc \
+      https://dl.cloudsmith.io/public/charlyrohart/aimilter/gpg.key
+    sudo curl -fo /etc/apt/sources.list.d/aimilter.sources \
+      https://charlyrohart.github.io/aimilter/aimilter.sources
+    sudo apt update
+    sudo apt install aimilter
+
+Updates then come with those of your system. You can also download a package from the
+[latest release](https://github.com/charlyrohart/aimilter/releases/latest).
 
 Set the address of your model in `/etc/aimilter/aimilter.conf`. To try aimilter
 without touching any mail, also remove the `#` before `dry_run = true`. Then:
@@ -213,3 +225,10 @@ Reports about mail that was judged wrongly help most. See
 ## License
 
 [Apache-2.0](LICENSE)
+
+## Package hosting
+
+[![Package hosting by Cloudsmith](https://img.shields.io/badge/package%20hosting-Cloudsmith-2457a6?logo=cloudsmith)](https://cloudsmith.com)
+
+[Cloudsmith](https://cloudsmith.com) hosts the package repository free of charge for
+this open source project.
