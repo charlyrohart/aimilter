@@ -187,6 +187,21 @@ and [categories](etc/categories/README.md).
 On an installed system, see also `man aimilter` for the commands and
 `man aimilter.conf` for all settings.
 
+## Package hosting
+
+[![Package hosting by Cloudsmith](https://img.shields.io/badge/package%20hosting-Cloudsmith-2457a6?logo=cloudsmith)](https://cloudsmith.com)
+
+[Cloudsmith](https://cloudsmith.com) hosts the package repository free of charge for
+this open source project. These files add it to your system:
+
+| System | File |
+|---|---|
+| Fedora, RHEL and similar | <https://charlyrohart.github.io/aimilter/aimilter.repo> |
+| Debian, Ubuntu | <https://charlyrohart.github.io/aimilter/aimilter.sources> |
+| Debian, Ubuntu: key that signs the packages | <https://dl.cloudsmith.io/public/charlyrohart/aimilter/gpg.key> |
+
+The [quick start](#quick-start) shows where to put them.
+
 ## Build
 
 Needs Rust 1.91 or later and a C compiler.
@@ -225,10 +240,3 @@ Reports about mail that was judged wrongly help most. See
 ## License
 
 [Apache-2.0](LICENSE)
-
-## Package hosting
-
-[![Package hosting by Cloudsmith](https://img.shields.io/badge/package%20hosting-Cloudsmith-2457a6?logo=cloudsmith)](https://cloudsmith.com)
-
-[Cloudsmith](https://cloudsmith.com) hosts the package repository free of charge for
-this open source project.
